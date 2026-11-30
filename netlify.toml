@@ -6,3 +6,5 @@
 [build.environment]
   NODE_VERSION = "22"
   VITE_USE_API_PROXY = "true"
+  # The API origin is public and is included in the generated proxy rules.
+  SECRETS_SCAN_OMIT_KEYS = "VITE_API_URL"

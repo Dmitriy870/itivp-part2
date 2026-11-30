@@ -11,6 +11,8 @@
 3. Укажите точный HTTPS-адрес проекта Netlify в `CORS_ORIGINS` сервиса Render. Если Netlify ещё не назначил адрес, при создании Blueprint можно временно указать `https://placeholder.invalid`, затем заменить это значение.
 4. Проверьте `/health` на Render и `/api/health` на Netlify. Запросы браузера идут через `/api` на домене сайта, поэтому refresh-cookie с `Secure` и `SameSite=Strict` остаётся доступной после перезагрузки.
 
+`VITE_API_URL` содержит публичный адрес API. Для него в `netlify.toml` задано исключение `SECRETS_SCAN_OMIT_KEYS`, поскольку адрес используется в публикуемых правилах проксирования.
+
 ## Стенд ИПР №2 на Contabo
 
 - приложение и API: <http://207.180.199.246:8080>;
