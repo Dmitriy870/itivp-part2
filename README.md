@@ -6,6 +6,14 @@
 
 Ветка `kr22` разворачивается отдельно от стенда ИПР. Render запускает Express и PostgreSQL, Netlify собирает клиент.
 
+- Приложение — <https://profkurs-kr22.netlify.app>.
+- Каталог курсов — <https://profkurs-kr22.netlify.app/courses>.
+- API — <https://profkurs-kr22-api.onrender.com>.
+- Проверка приложения и подключения БД — <https://profkurs-kr22.netlify.app/api/health>.
+- Репозиторий КР2 — <https://github.com/Dmitriy870/itivp-part2/tree/kr22>.
+
+Push в `kr22` запускает автоматические деплои Render и Netlify. Бесплатный backend Render засыпает после 15 минут без запросов, поэтому первый запрос может выполняться около минуты. Бесплатная PostgreSQL на Render действует 30 дней с момента создания.
+
 1. Создайте Blueprint в Render из `render.yaml` на ветке `kr22`. Оба ресурса настроены на Free. Render свяжет базу с API, сгенерирует серверные секреты и заполнит пустую базу при первом запуске.
 2. В Netlify создайте Free-проект из того же репозитория и выберите ветку `kr22`. Настройки сборки заданы в `netlify.toml`. Задайте `VITE_API_URL` равным HTTPS-адресу сервиса Render без пути. После сборки `client/netlify.mjs` создаст правила проксирования API и открытия страниц React по прямым ссылкам.
 3. Укажите точный HTTPS-адрес проекта Netlify в `CORS_ORIGINS` сервиса Render. Если Netlify ещё не назначил адрес, при создании Blueprint можно временно указать `https://placeholder.invalid`, затем заменить это значение.
