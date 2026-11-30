@@ -1,0 +1,8 @@
+[build]
+  base = "client"
+  command = "npm run build && node netlify.mjs"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+  VITE_USE_API_PROXY = "true"

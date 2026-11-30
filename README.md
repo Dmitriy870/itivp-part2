@@ -4,12 +4,12 @@
 
 ## Облачный стенд КР №2
 
-Ветка `kr22` разворачивается отдельно от стенда ИПР. Render запускает Express и PostgreSQL, Vercel собирает клиент.
+Ветка `kr22` разворачивается отдельно от стенда ИПР. Render запускает Express и PostgreSQL, Netlify собирает клиент.
 
 1. Создайте Blueprint в Render из `render.yaml` на ветке `kr22`. Оба ресурса настроены на Free. Render свяжет базу с API, сгенерирует серверные секреты и заполнит пустую базу при первом запуске.
-2. В Vercel создайте Hobby-проект из того же репозитория. Укажите `client` как Root Directory и `kr22` как Production Branch. Задайте `VITE_API_URL` равным HTTPS-адресу сервиса Render без пути.
-3. Укажите точный HTTPS-адрес проекта Vercel в `CORS_ORIGINS` сервиса Render. Если Vercel ещё не назначил адрес, при создании Blueprint можно временно указать `https://placeholder.invalid`, затем заменить это значение.
-4. Проверьте `/health` на Render и `/api/health` на Vercel. Запросы браузера идут через `/api` на домене сайта, поэтому refresh-cookie с `Secure` и `SameSite=Strict` остаётся доступной после перезагрузки.
+2. В Netlify создайте Free-проект из того же репозитория и выберите ветку `kr22`. Настройки сборки заданы в `netlify.toml`. Задайте `VITE_API_URL` равным HTTPS-адресу сервиса Render без пути. После сборки `client/netlify.mjs` создаст правила проксирования API и открытия страниц React по прямым ссылкам.
+3. Укажите точный HTTPS-адрес проекта Netlify в `CORS_ORIGINS` сервиса Render. Если Netlify ещё не назначил адрес, при создании Blueprint можно временно указать `https://placeholder.invalid`, затем заменить это значение.
+4. Проверьте `/health` на Render и `/api/health` на Netlify. Запросы браузера идут через `/api` на домене сайта, поэтому refresh-cookie с `Secure` и `SameSite=Strict` остаётся доступной после перезагрузки.
 
 ## Стенд ИПР №2 на Contabo
 
