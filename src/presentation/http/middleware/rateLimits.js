@@ -21,6 +21,16 @@ function createRateLimits({ securityLog }) {
   handler,
   });
 
+  // Platform readiness probes have their own budget: otherwise recurring
+  // probes exhaust the API quota and cause healthy instances to restart.
+  const healthLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 120,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler,
+  });
+
   const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: Number(process.env.AUTH_RATE_LIMIT || 20),
@@ -38,7 +48,7 @@ function createRateLimits({ securityLog }) {
   handler,
   });
 
-  return { globalLimiter, authLimiter, perUserWriteLimiter };
+  return { globalLimiter, healthLimiter, authLimiter, perUserWriteLimiter };
 }
 
 module.exports = createRateLimits;

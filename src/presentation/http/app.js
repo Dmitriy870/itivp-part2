@@ -76,7 +76,12 @@ function createApp(container) {
   }));
   app.use(requestLogger);
   app.use(metricsMiddleware);
-  app.use(rateLimits.globalLimiter);
+  app.use((req, res, next) => {
+    if (req.method === 'GET' && req.path === '/health') {
+      return rateLimits.healthLimiter(req, res, next);
+    }
+    return rateLimits.globalLimiter(req, res, next);
+  });
   app.use(express.json({ limit: '100kb', type: 'application/json' }));
   app.use(cookieParser());
 
