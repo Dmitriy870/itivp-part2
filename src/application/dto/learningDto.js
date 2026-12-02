@@ -8,8 +8,9 @@ function toCertificateDto(certificate) {
     number: value.number,
     issuedAt: toIsoDate(value.issuedAt),
     courseId: value.courseId,
-    courseTitle: value.course?.title,
-    studentEmail: value.user?.email,
+    courseTitle: value.courseTitleSnapshot || value.course?.title,
+    studentName: value.studentName || null,
+    durationHours: value.durationHoursSnapshot ?? value.course?.durationHours,
   };
 }
 

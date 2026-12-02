@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import {
-  VerifiedCertificate,
   ApiError,
   getWebinar,
   verifyCertificate,
+  certificateDownloadUrl,
 } from './api';
 import RequestError from './RequestError';
 import { useResource } from './useResource';
 import { formatWebinarDate, webinarWindow } from './webinars/webinarTime';
+import { formatCertificateDate } from './shared/dateTime';
 
 function PublicHeader() {
   return (
@@ -23,41 +24,35 @@ function PublicHeader() {
 }
 
 export function CertificateVerificationPage({ number }: { number: string }) {
-  const [certificate, setCertificate] = useState<VerifiedCertificate | null>(null);
-  const [status, setStatus] = useState<'loading' | 'valid' | 'invalid'>('loading');
-
-  useEffect(() => {
-    verifyCertificate(number)
-      .then((result) => {
-        setCertificate(result.data);
-        setStatus('valid');
-      })
-      .catch(() => setStatus('invalid'));
-  }, [number]);
+  const load = useCallback(() => verifyCertificate(number), [number]);
+  const { state, reload } = useResource(load);
+  const certificate = state.status === 'ready' ? state.data.data : null;
+  const missing = state.status === 'error' && state.error instanceof ApiError && [400, 404].includes(state.error.status);
 
   return (
     <div className="public-page">
       <PublicHeader />
       <main className="verification-main">
-        {status === 'loading' && <p className="public-loading">Проверяем сертификат…</p>}
-        {status === 'valid' && certificate && (
+        {state.status === 'loading' && <p className="public-loading" role="status">Проверяем сертификат…</p>}
+        {certificate && (
           <section className="verification-card valid-card">
             <div className="verification-status"><span>✓</span><strong>Сертификат действителен</strong></div>
-            <p className="eyebrow">Официальное подтверждение квалификации</p>
+            <p className="eyebrow">Реестр сертификатов учебного проекта</p>
             <h1>{certificate.courseTitle}</h1>
             <p className="verification-lead">
               Платформа «ПрофКурс» подтверждает успешное завершение программы профессиональной переподготовки.
             </p>
             <dl className="verification-details">
-              <div><dt>Слушатель</dt><dd>{certificate.studentEmail}</dd></div>
+              <div><dt>Слушатель</dt><dd>{certificate.studentName || 'Не указан (сертификат старого формата)'}</dd></div>
               <div><dt>Номер сертификата</dt><dd>{certificate.number}</dd></div>
-              <div><dt>Дата выдачи</dt><dd>{new Date(certificate.issuedAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}</dd></div>
+              <div><dt>Дата выдачи</dt><dd>{formatCertificateDate(certificate.issuedAt)}</dd></div>
               <div><dt>Статус</dt><dd>Действителен</dd></div>
             </dl>
             <p className="verification-note">Данные получены непосредственно из реестра сертификатов платформы.</p>
+            <a className="primary-button" href={certificateDownloadUrl(certificate.number)}>Скачать сертификат PDF</a>
           </section>
         )}
-        {status === 'invalid' && (
+        {missing && (
           <section className="verification-card invalid-card">
             <div className="verification-status"><span>×</span><strong>Сертификат не найден</strong></div>
             <h1>Не удалось подтвердить подлинность</h1>
@@ -66,6 +61,7 @@ export function CertificateVerificationPage({ number }: { number: string }) {
             <a className="primary-button" href="/">Вернуться на платформу</a>
           </section>
         )}
+        {state.status === 'error' && !missing && <RequestError error={state.error} message="Реестр временно недоступен. Повторите проверку." retry={reload} />}
       </main>
     </div>
   );

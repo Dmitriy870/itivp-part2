@@ -41,13 +41,13 @@ function EnrollmentAction({ id }: { id: string }) {
     }
   }
 
-  if (enrollment?.status === 'completed') return <Link className="secondary-button" to="/#my-courses">Курс завершён · Моё обучение</Link>;
+  if (enrollment?.status === 'completed') return <Link className="secondary-button" to={`/learn/${id}`}>Курс завершён · Открыть материалы</Link>;
   return (
     <div className="enrollment-detail">
       <button type="button" className="primary-button" disabled={busy} onClick={changeEnrollment}>
         {busy ? 'Сохраняем…' : enrollment?.status === 'active' ? 'Отменить запись' : 'Записаться на курс'}
       </button>
-      {enrollment?.status === 'active' && <Link className="secondary-button" to="/#my-courses">Перейти к обучению</Link>}
+      {enrollment?.status === 'active' && <Link className="secondary-button" to={`/learn/${id}`}>Перейти к обучению</Link>}
       {error !== undefined && <RequestError error={error} message="Не удалось изменить запись." />}
     </div>
   );
@@ -113,6 +113,8 @@ function CourseDetails({ course }: { course: Course }) {
           <div className="editor-actions">
             <Link className="secondary-button" to={`/courses/${course.id}/edit`}>Редактировать</Link>
             <Link className="secondary-button" to={`/courses/${course.id}/webinars`}>Управлять вебинарами</Link>
+            <Link className="secondary-button" to={`/courses/${course.id}/curriculum`}>Программа и тест</Link>
+            <Link className="secondary-button" to={`/courses/${course.id}/students`}>Слушатели и прогресс</Link>
             {user?.role === 'admin' && !confirming && (
               <button type="button" className="danger-button" onClick={() => setConfirming(true)}>Удалить курс</button>
             )}

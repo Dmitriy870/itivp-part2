@@ -5,6 +5,7 @@ function toUserDto(user) {
   return {
     id: value.id,
     email: value.email,
+    fullName: value.fullName,
     role: value.role,
     createdAt: toIsoDate(value.createdAt),
     updatedAt: toIsoDate(value.updatedAt),

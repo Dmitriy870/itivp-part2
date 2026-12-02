@@ -5,13 +5,14 @@ const { sequelize } = require('../infrastructure/database/models');
 const { validateEnvironment } = require('../infrastructure/config/environment');
 const logger = require('../infrastructure/observability/logger');
 const sentry = require('../infrastructure/observability/sentry');
+const initializeSchema = require('../infrastructure/database/initializeSchema');
 
 const port = Number(process.env.PORT || 3000);
 
 async function start() {
   validateEnvironment();
   await sequelize.authenticate();
-  await sequelize.sync();
+  await initializeSchema();
   const app = createApp(createContainer());
 
   const server = app.listen(port, () => {

@@ -3,8 +3,9 @@ const { toCourseDto } = require('../dto/courseDto');
 const { canManageCourse } = require('../../domain/course/coursePermissions');
 
 class CourseService {
-  constructor({ courseRepository }) {
+  constructor({ courseRepository, learningRepository }) {
     this.courseRepository = courseRepository;
+    this.learningRepository = learningRepository;
   }
 
   async list(filters) {
@@ -34,20 +35,28 @@ class CourseService {
   }
 
   async update(id, input, actor) {
-    const course = await this.courseRepository.findById(id);
-    if (!course) throw new AppError(404, 'COURSE_NOT_FOUND', 'Курс не найден');
-
-    if (!canManageCourse(course, actor)) {
-      throw new AppError(403, 'COURSE_UPDATE_FORBIDDEN', 'Изменять курс может только автор или администратор');
-    }
-
-    const updatedCourse = await course.update(input);
-    return toCourseDto(updatedCourse);
+    return this.learningRepository.withCourseLock(id, async (repository) => {
+      const course = await repository.findCourse(id);
+      if (!course) throw new AppError(404, 'COURSE_NOT_FOUND', 'Курс не найден');
+      if (!canManageCourse(course, actor)) {
+        throw new AppError(403, 'COURSE_UPDATE_FORBIDDEN', 'Изменять курс может только автор-преподаватель или администратор');
+      }
+      if (course.certificateIssued !== input.certificateIssued && await repository.hasLearningHistory(id)) {
+        throw new AppError(409, 'CERTIFICATION_POLICY_LOCKED', 'Нельзя менять условия сертификации после записи слушателей');
+      }
+      return toCourseDto(await repository.updateCourse(course, input));
+    });
   }
 
   async remove(id) {
-    const removed = await this.courseRepository.deleteById(id);
-    if (!removed) throw new AppError(404, 'COURSE_NOT_FOUND', 'Курс не найден');
+    return this.learningRepository.withCourseLock(id, async (repository) => {
+      const course = await repository.findCourse(id);
+      if (!course) throw new AppError(404, 'COURSE_NOT_FOUND', 'Курс не найден');
+      if (await repository.hasLearningHistory(id)) {
+        throw new AppError(409, 'COURSE_HAS_HISTORY', 'Курс с историей обучения нельзя удалить. Вместо удаления снимите его с публикации');
+      }
+      await repository.deleteCourse(course);
+    });
   }
 }
 

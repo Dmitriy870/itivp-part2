@@ -30,7 +30,11 @@ function createAuthController(authService) {
     res.json({ data: toUserDto(req.user) });
   }
 
-  return { register, login, refresh, logout, me };
+  async function updateProfile(req, res) {
+    res.json({ data: await authService.updateProfile(req.user.id, req.validated.body) });
+  }
+
+  return { register, login, refresh, logout, me, updateProfile };
 }
 
 function requestMeta(req) {

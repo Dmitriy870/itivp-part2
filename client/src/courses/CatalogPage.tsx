@@ -35,7 +35,7 @@ export default function CatalogPage({ mine = false }: { mine?: boolean }) {
           <h1>{mine ? 'Мои курсы' : 'Каталог курсов'}</h1>
           {mine && <p>Опубликованные программы и черновики, которые вы создали.</p>}
         </div>
-        {user && <Link className="primary-button" to="/courses/new">Создать курс</Link>}
+        {user && user.role !== 'user' && <Link className="primary-button" to="/courses/new">Создать курс</Link>}
       </div>
       {!mine && compared.length > 0 && (
         <section className="comparison-bar" aria-label="Выбор для сравнения">

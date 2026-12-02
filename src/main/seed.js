@@ -7,15 +7,18 @@ const {
   Webinar,
   Enrollment,
   Certificate,
+  Assessment,
 } = require('../infrastructure/database/models');
 const passwordHasher = require('../infrastructure/security/passwordHasher');
 const { ROLES } = require('../domain/user/roles');
 const { validateEnvironment } = require('../infrastructure/config/environment');
+const initializeSchema = require('../infrastructure/database/initializeSchema');
+const demoCurriculum = require('./demoCurriculum');
 
 async function seed() {
   validateEnvironment();
   await sequelize.authenticate();
-  await sequelize.sync();
+  await initializeSchema();
 
   const ifEmpty = process.argv.includes('--if-empty');
   await sequelize.transaction(async (transaction) => {
@@ -38,13 +41,13 @@ async function populate(transaction) {
     }
   }
 
-  const admin = await upsertUser(
+  await upsertUser(
     process.env.ADMIN_EMAIL || 'admin@example.com',
     process.env.ADMIN_PASSWORD || 'Admin123!',
     ROLES.ADMIN,
     transaction,
   );
-  await upsertUser(
+  const moderator = await upsertUser(
     process.env.MODERATOR_EMAIL || 'moderator@example.com',
     process.env.MODERATOR_PASSWORD || 'Moderator123!',
     ROLES.MODERATOR,
@@ -141,31 +144,30 @@ async function populate(transaction) {
       ...course,
       certificateIssued: true,
       published: true,
-      createdBy: admin.id,
+      createdBy: moderator.id,
     };
     const existing = await Course.findOne({ where: { title: course.title }, transaction });
     if (existing) {
-      await existing.update(defaults, { transaction });
       persistedCourses.push(existing);
     } else {
       persistedCourses.push(await Course.create(defaults, { transaction }));
     }
   }
 
-  const lessonTemplates = [
-    ['Вводный модуль и постановка целей', 45],
-    ['Основные инструменты и практический кейс', 90],
-    ['Итоговый проект и оценка компетенций', 120],
-  ];
   for (const course of persistedCourses) {
-    for (const [index, template] of lessonTemplates.entries()) {
-      const [title, durationMinutes] = template;
+    // Не дополняем уже существующую учебную программу без явного решения автора.
+    if (await Lesson.count({ where: { courseId: course.id }, transaction })) continue;
+    if (await Enrollment.count({ where: { courseId: course.id }, transaction })) continue;
+    if (await Certificate.count({ where: { courseId: course.id }, transaction })) continue;
+    const curriculum = demoCurriculum(course);
+    for (const lesson of curriculum.lessons) {
       await Lesson.findOrCreate({
-        where: { courseId: course.id, position: index + 1 },
-        defaults: { title, durationMinutes },
+        where: { courseId: course.id, position: lesson.position },
+        defaults: lesson,
         transaction,
       });
     }
+    await Assessment.findOrCreate({ where: { courseId: course.id }, defaults: curriculum.assessment, transaction });
   }
 
   const webinarCourses = persistedCourses.filter((course) => course.webinarUrl).slice(0, 4);

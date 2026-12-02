@@ -1,0 +1,1134 @@
+{
+  "info": {
+    "name": "Coursework — Training Platform",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Курсовая, codex/coursework. Последовательный запуск создаёт тестовый курс, занятия, отдельного слушателя, попытки и сертификат. Используйте отдельную локальную тестовую БД. История обучения сохраняется: после теста курс не удаляется. moderatorEmail/moderatorPassword задайте только в локальном окружении Postman. Не экспортируйте значения токенов в Git. Старые коллекции в каталоге относятся к прошлым лабораторным веткам."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "moderatorEmail",
+      "value": "moderator@example.com",
+      "type": "string"
+    },
+    {
+      "key": "moderatorPassword",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "studentPassword",
+      "value": "Coursework123!",
+      "type": "string"
+    },
+    {
+      "key": "studentEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "moderatorToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "studentToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "courseId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "lessonId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "temporaryLessonId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "certificateNumber",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Вход преподавателя",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{moderatorEmail}}\",\n  \"password\": \"{{moderatorPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const data = pm.response.json().data;",
+              "pm.collectionVariables.set('moderatorToken', data.accessToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Создать курс-черновик",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/courses",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{moderatorToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Курсовая: безопасная веб-разработка\",\n  \"description\": \"Демонстрационная программа для проверки курсовой работы и полного учебного сценария.\",\n  \"category\": \"Информационные технологии\",\n  \"format\": \"online\",\n  \"durationHours\": 40,\n  \"price\": 0,\n  \"certificateIssued\": true,\n  \"webinarUrl\": null,\n  \"published\": false\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "const data = pm.response.json().data;",
+              "pm.collectionVariables.set('courseId', data.id);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Прочитать программу",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/curriculum/{{courseId}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{moderatorToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Создать занятие",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/curriculum/{{courseId}}/lessons",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{moderatorToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Введение в безопасность API\",\n  \"position\": 1,\n  \"durationMinutes\": 45,\n  \"content\": \"Секрет подписи JWT хранится только на сервере. В клиентскую сборку нельзя включать секреты и строку подключения к базе. Доступ к изменению курса требует проверки роли и владельца.\",\n  \"resourceUrl\": \"https://expressjs.com/en/advanced/best-practice-security.html\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "const data = pm.response.json().data;",
+              "pm.collectionVariables.set('lessonId', data.id);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Прочитать занятие",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/curriculum/{{courseId}}/lessons/{{lessonId}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{moderatorToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Изменить занятие",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/curriculum/{{courseId}}/lessons/{{lessonId}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{moderatorToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"JWT и границы доступа\",\n  \"position\": 1,\n  \"durationMinutes\": 45,\n  \"content\": \"Секрет подписи JWT хранится только на сервере. В клиентскую сборку нельзя включать секреты и строку подключения к базе. Доступ к изменению курса требует проверки роли и владельца.\",\n  \"resourceUrl\": \"https://expressjs.com/en/advanced/best-practice-security.html\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Создать временное занятие",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/curriculum/{{courseId}}/lessons",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{moderatorToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Временное занятие для удаления\",\n  \"position\": 2,\n  \"durationMinutes\": 45,\n  \"content\": \"Секрет подписи JWT хранится только на сервере. В клиентскую сборку нельзя включать секреты и строку подключения к базе. Доступ к изменению курса требует проверки роли и владельца.\",\n  \"resourceUrl\": \"https://expressjs.com/en/advanced/best-practice-security.html\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "const data = pm.response.json().data;",
+              "pm.collectionVariables.set('temporaryLessonId', data.id);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Удалить временное занятие",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/curriculum/{{courseId}}/lessons/{{temporaryLessonId}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{moderatorToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Опубликовать итоговый тест",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/curriculum/{{courseId}}/assessment",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{moderatorToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Итоговый тест по безопасности\",\n  \"passingScore\": 70,\n  \"maxAttempts\": 3,\n  \"published\": true,\n  \"questions\": [\n    {\n      \"id\": \"11111111-1111-4111-8111-111111111111\",\n      \"prompt\": \"Где нужно хранить секрет подписи JWT?\",\n      \"options\": [\n        {\n          \"id\": \"22222222-2222-4222-8222-222222222222\",\n          \"text\": \"Только в защищённой конфигурации сервера\"\n        },\n        {\n          \"id\": \"33333333-3333-4333-8333-333333333333\",\n          \"text\": \"В публичном коде браузера\"\n        }\n      ],\n      \"correctOptionId\": \"22222222-2222-4222-8222-222222222222\"\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Опубликовать курс",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/courses/{{courseId}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{moderatorToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Курсовая: безопасная веб-разработка\",\n  \"description\": \"Демонстрационная программа для проверки курсовой работы и полного учебного сценария.\",\n  \"category\": \"Информационные технологии\",\n  \"format\": \"online\",\n  \"durationHours\": 40,\n  \"price\": 0,\n  \"certificateIssued\": true,\n  \"webinarUrl\": null,\n  \"published\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 Зарегистрировать отдельного слушателя",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"password\": \"{{studentPassword}}\",\n  \"fullName\": \"Слушатель Тестовый Курсовой\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('studentEmail', 'coursework.' + Date.now() + '@example.com');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 Вход слушателя",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"password\": \"{{studentPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const data = pm.response.json().data;",
+              "pm.collectionVariables.set('studentToken', data.accessToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 Заполнить профиль",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/profile",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{studentToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fullName\": \"Иванов Иван Иванович\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 Слушателю запрещено создание курса",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/courses",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{studentToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Курсовая: безопасная веб-разработка\",\n  \"description\": \"Демонстрационная программа для проверки курсовой работы и полного учебного сценария.\",\n  \"category\": \"Информационные технологии\",\n  \"format\": \"online\",\n  \"durationHours\": 40,\n  \"price\": 0,\n  \"certificateIssued\": true,\n  \"webinarUrl\": null,\n  \"published\": false\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15 Записаться на курс",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/enrollments/{{courseId}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{studentToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 Вопросы закрыты до занятий",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/learning/{{courseId}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{studentToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const data = pm.response.json().data;",
+              "pm.test('Вопросы закрыты', () => pm.expect(data.assessment.questions).to.have.lengthOf(0));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17 Ранняя сдача отклоняется",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/learning/{{courseId}}/assessment/attempts",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{studentToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"answers\": [\n    {\n      \"questionId\": \"11111111-1111-4111-8111-111111111111\",\n      \"optionId\": \"22222222-2222-4222-8222-222222222222\"\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18 Завершить занятие без выдачи сертификата",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/learning/{{courseId}}/lessons/{{lessonId}}/complete",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{studentToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const data = pm.response.json().data;",
+              "pm.test('Сертификата ещё нет', () => pm.expect(data.certificate).to.equal(null));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "19 У слушателя нет ключа ответа",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/learning/{{courseId}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{studentToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const data = pm.response.json().data;",
+              "pm.test('Тест открыт', () => pm.expect(data.assessment.unlocked).to.equal(true));",
+              "pm.test('Нет ключей', () => data.assessment.questions.forEach(q => pm.expect(q).not.to.have.property('correctOptionId')));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "20 Неверная попытка",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/learning/{{courseId}}/assessment/attempts",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{studentToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"answers\": [\n    {\n      \"questionId\": \"11111111-1111-4111-8111-111111111111\",\n      \"optionId\": \"33333333-3333-4333-8333-333333333333\"\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "const data = pm.response.json().data;",
+              "pm.test('Не сдано', () => pm.expect(data.attempt.passed).to.equal(false));",
+              "pm.test('Без сертификата', () => pm.expect(data.certificate).to.equal(null));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "21 Успешная попытка и сертификат",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/learning/{{courseId}}/assessment/attempts",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{studentToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"answers\": [\n    {\n      \"questionId\": \"11111111-1111-4111-8111-111111111111\",\n      \"optionId\": \"22222222-2222-4222-8222-222222222222\"\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "const data = pm.response.json().data;",
+              "pm.test('Сдано', () => pm.expect(data.attempt.passed).to.equal(true));",
+              "pm.test('Курс завершён', () => pm.expect(data.status).to.equal('completed'));",
+              "pm.collectionVariables.set('certificateNumber', data.certificate.number);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "22 Повторная сдача отклоняется",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/learning/{{courseId}}/assessment/attempts",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{studentToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"answers\": [\n    {\n      \"questionId\": \"11111111-1111-4111-8111-111111111111\",\n      \"optionId\": \"22222222-2222-4222-8222-222222222222\"\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "23 Проверить сертификат публично",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/certificates/verify/{{certificateNumber}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const data = pm.response.json().data;",
+              "pm.test('Сертификат действителен', () => pm.expect(data.valid).to.equal(true));",
+              "pm.test('Email не раскрывается', () => pm.expect(data).not.to.have.property('studentEmail'));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "24 Скачать PDF",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/certificates/verify/{{certificateNumber}}/download"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('PDF', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/pdf'));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "25 Мои сертификаты",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/certificates/me",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{studentToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "26 Успеваемость для преподавателя",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/curriculum/{{courseId}}/students",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{moderatorToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const data = pm.response.json().data;",
+              "pm.test('Слушатель завершил курс', () => pm.expect(data[0].status).to.equal('completed'));",
+              "pm.test('Было две попытки', () => pm.expect(data[0].attempts).to.equal(2));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "27 Слушателю закрыта успеваемость",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/curriculum/{{courseId}}/students",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{studentToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "28 Программа с историей не меняется",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/curriculum/{{courseId}}/lessons/{{lessonId}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{moderatorToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "{",
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "}"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

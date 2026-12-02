@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { PropsWithChildren } from 'react';
-import { login, logout, restoreSession } from './api';
+import { login, logout, restoreSession, updateProfile } from './api';
 import type { User } from './api';
 import { SessionContext } from './sessionContext';
 
@@ -31,5 +31,9 @@ export default function SessionProvider({ children }: PropsWithChildren) {
     }
   }
 
-  return <SessionContext.Provider value={{ user, checking, signIn, signOut }}>{children}</SessionContext.Provider>;
+  async function saveProfile(fullName: string) {
+    setUser((await updateProfile(fullName)).data);
+  }
+
+  return <SessionContext.Provider value={{ user, checking, signIn, signOut, saveProfile }}>{children}</SessionContext.Provider>;
 }

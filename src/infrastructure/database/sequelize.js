@@ -2,6 +2,15 @@ const { Sequelize } = require('sequelize');
 
 function createSequelize() {
   if (process.env.NODE_ENV === 'test') {
+    if (process.env.TEST_DATABASE_URL) {
+      const target = new URL(process.env.TEST_DATABASE_URL);
+      if (!['postgres:', 'postgresql:'].includes(target.protocol)
+        || !['127.0.0.1', 'localhost'].includes(target.hostname)
+        || !/^\/training_platform_test_[a-z0-9_]+$/.test(target.pathname)) {
+        throw new Error('Тесты разрешены только на локальной БД с именем training_platform_test_*');
+      }
+      return new Sequelize(process.env.TEST_DATABASE_URL, { dialect: 'postgres', logging: false });
+    }
     require('moment').suppressDeprecationWarnings = true;
     const { newDb, DataType } = require('pg-mem');
     const memoryDb = newDb({ noAstCoverageCheck: true });

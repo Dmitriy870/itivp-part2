@@ -8,6 +8,8 @@ const createUserRoutes = require('./routes/userRoutes');
 const createEnrollmentRoutes = require('./routes/enrollmentRoutes');
 const createLearningRoutes = require('./routes/learningRoutes');
 const createWebinarRoutes = require('./routes/webinarRoutes');
+const createCurriculumRoutes = require('./routes/curriculumRoutes');
+const createCurriculumController = require('./controllers/curriculumController');
 const createAuthController = require('./controllers/authController');
 const createCourseController = require('./controllers/courseController');
 const createUserController = require('./controllers/userController');
@@ -45,8 +47,9 @@ function createApp(container) {
     course: createCourseController(services.course),
     user: createUserController(services.user),
     enrollment: createEnrollmentController(services.enrollment),
-    learning: createLearningController(services.learning),
+    learning: createLearningController(services.learning, infrastructure.certificateRenderer),
     webinar: createWebinarController(services.webinar),
+    curriculum: createCurriculumController(services.curriculum),
   };
 
   app.disable('x-powered-by');
@@ -150,6 +153,12 @@ function createApp(container) {
   });
   app.use('/learning', learningRoutes.learning);
   app.use('/certificates', learningRoutes.certificates);
+  app.use('/curriculum', createCurriculumRoutes({
+    controller: controllers.curriculum,
+    authenticate,
+    roleGuard,
+    perUserWriteLimiter: rateLimits.perUserWriteLimiter,
+  }));
   app.use('/webinars', createWebinarRoutes({
     controller: controllers.webinar,
     authenticate,

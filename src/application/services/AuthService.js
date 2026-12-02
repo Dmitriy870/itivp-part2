@@ -31,7 +31,13 @@ class AuthService {
     }
 
     const passwordHash = await this.passwordHasher.hash(input.password);
-    const user = await this.userRepository.create({ email, passwordHash });
+    const user = await this.userRepository.create({ email, passwordHash, fullName: input.fullName || null });
+    return toUserDto(user);
+  }
+
+  async updateProfile(userId, input) {
+    const user = await this.userRepository.updateById(userId, { fullName: input.fullName });
+    if (!user) throw new AppError(404, 'USER_NOT_FOUND', 'Пользователь не найден');
     return toUserDto(user);
   }
 

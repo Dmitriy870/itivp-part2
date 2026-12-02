@@ -7,6 +7,8 @@ const defineLesson = require('./Lesson');
 const defineLessonProgress = require('./LessonProgress');
 const defineCertificate = require('./Certificate');
 const defineWebinar = require('./Webinar');
+const defineAssessment = require('./Assessment');
+const defineAssessmentAttempt = require('./AssessmentAttempt');
 
 const User = defineUser(sequelize);
 const Course = defineCourse(sequelize);
@@ -16,6 +18,8 @@ const Lesson = defineLesson(sequelize);
 const LessonProgress = defineLessonProgress(sequelize);
 const Certificate = defineCertificate(sequelize);
 const Webinar = defineWebinar(sequelize);
+const Assessment = defineAssessment(sequelize);
+const AssessmentAttempt = defineAssessmentAttempt(sequelize);
 
 User.hasMany(Course, { foreignKey: 'createdBy', as: 'courses' });
 Course.belongsTo(User, { foreignKey: 'createdBy', as: 'author' });
@@ -44,6 +48,12 @@ Course.hasMany(Certificate, { foreignKey: 'courseId', as: 'certificates', onDele
 Certificate.belongsTo(Course, { foreignKey: 'courseId', as: 'course' });
 Course.hasMany(Webinar, { foreignKey: 'courseId', as: 'webinars', onDelete: 'CASCADE' });
 Webinar.belongsTo(Course, { foreignKey: 'courseId', as: 'course' });
+Course.hasOne(Assessment, { foreignKey: 'courseId', as: 'assessment', onDelete: 'CASCADE' });
+Assessment.belongsTo(Course, { foreignKey: 'courseId', as: 'course' });
+Assessment.hasMany(AssessmentAttempt, { foreignKey: 'assessmentId', as: 'attempts', onDelete: 'CASCADE' });
+AssessmentAttempt.belongsTo(Assessment, { foreignKey: 'assessmentId', as: 'assessment' });
+User.hasMany(AssessmentAttempt, { foreignKey: 'userId', as: 'assessmentAttempts', onDelete: 'CASCADE' });
+AssessmentAttempt.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 
 module.exports = {
   sequelize,
@@ -55,4 +65,6 @@ module.exports = {
   LessonProgress,
   Certificate,
   Webinar,
+  Assessment,
+  AssessmentAttempt,
 };

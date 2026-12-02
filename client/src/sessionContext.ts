@@ -6,6 +6,7 @@ type Session = {
   checking: boolean;
   signIn: (email: string, password: string) => Promise<User>;
   signOut: () => Promise<void>;
+  saveProfile: (fullName: string) => Promise<void>;
 };
 
 export const SessionContext = createContext<Session | null>(null);

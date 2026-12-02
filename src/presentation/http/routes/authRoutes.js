@@ -1,7 +1,7 @@
 const express = require('express');
 const requireJson = require('../middleware/requireJson');
 const validate = require('../middleware/validate');
-const { registerSchema, loginSchema } = require('../validation/authSchemas');
+const { registerSchema, loginSchema, profileSchema } = require('../validation/authSchemas');
 
 function createAuthRoutes({ controller, authenticate, authLimiter }) {
   const router = express.Router();
@@ -11,6 +11,7 @@ function createAuthRoutes({ controller, authenticate, authLimiter }) {
   router.post('/refresh', authLimiter, controller.refresh);
   router.post('/logout', controller.logout);
   router.get('/me', authenticate, controller.me);
+  router.put('/profile', authenticate, authLimiter, requireJson, validate(profileSchema), controller.updateProfile);
 
   return router;
 }

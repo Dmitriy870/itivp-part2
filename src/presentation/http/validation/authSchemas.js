@@ -1,4 +1,4 @@
-const { Joi } = require('./common');
+const { Joi, text } = require('./common');
 
 const email = Joi.string().trim().lowercase().email().max(254).required();
 const password = Joi.string()
@@ -13,8 +13,10 @@ const password = Joi.string()
     'string.pattern.name': 'password должен содержать как минимум: {#name}',
   });
 
-const registerSchema = Joi.object({ email, password }).required();
+const fullName = text(5, 160).pattern(/^[\p{L}\p{M}][\p{L}\p{M}\s.'’-]+$/u);
+const registerSchema = Joi.object({ email, password, fullName }).required();
+const profileSchema = Joi.object({ fullName: fullName.required() }).required();
 const loginSchema = Joi.object({ email, password: Joi.string().max(200).required() }).required();
 
-module.exports = { registerSchema, loginSchema };
+module.exports = { registerSchema, loginSchema, profileSchema };
 

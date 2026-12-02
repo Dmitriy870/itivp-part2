@@ -4,6 +4,7 @@ const { ROLES } = require('../../../domain/user/roles');
 
 module.exports = (sequelize) => sequelize.define('User', {
   ...baseFields(),
+  fullName: { type: DataTypes.STRING(160), allowNull: true },
   email: {
     type: DataTypes.STRING(254),
     allowNull: false,

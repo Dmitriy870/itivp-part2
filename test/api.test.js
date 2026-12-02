@@ -21,10 +21,14 @@ const {
   LessonProgress,
   Certificate,
   Webinar,
+  Assessment,
+  AssessmentAttempt,
 } = require('../src/infrastructure/database/models');
 const { ROLES } = require('../src/domain/user/roles');
+const idGenerator = require('../src/shared/ids/idGenerator');
 
-const app = createApp(createContainer());
+const container = createContainer();
+const app = createApp(container);
 
 let server;
 let baseUrl;
@@ -40,6 +44,8 @@ before(async () => {
 
 beforeEach(async () => {
   await RefreshToken.destroy({ where: {}, force: true });
+  await AssessmentAttempt.destroy({ where: {}, force: true });
+  await Assessment.destroy({ where: {}, force: true });
   await LessonProgress.destroy({ where: {}, force: true });
   await Certificate.destroy({ where: {}, force: true });
   await Webinar.destroy({ where: {}, force: true });
@@ -170,16 +176,19 @@ test('пять неверных паролей блокируют аккаунт
   assert.equal((await blocked.json()).error.code, 'ACCOUNT_LOCKED');
 });
 
-test('аутентифицированный user может создать курс, удалить его может только admin', async () => {
+test('user не создаёт курсы, преподаватель создаёт, удаляет только admin', async () => {
   const userLogin = await loginAs('user@example.com', 'User123!');
+  const denied = await jsonRequest('/courses', { method: 'POST', token: userLogin.accessToken, body: coursePayload() });
+  assert.equal(denied.status, 403);
+  const teacherLogin = await loginAs('moderator@example.com', 'Moderator123!');
   const created = await jsonRequest('/courses', {
     method: 'POST',
-    token: userLogin.accessToken,
+    token: teacherLogin.accessToken,
     body: coursePayload(),
   });
   const createdBody = await created.json();
   assert.equal(created.status, 201);
-  assert.equal(createdBody.data.createdBy, users.user.id);
+  assert.equal(createdBody.data.createdBy, users.moderator.id);
 
   const moderatorLogin = await loginAs('moderator@example.com', 'Moderator123!');
   const moderatorDelete = await fetch(`${baseUrl}/courses/${createdBody.data.id}`, {
@@ -197,7 +206,7 @@ test('аутентифицированный user может создать ку
 });
 
 test('обновить курс может только его автор или admin', async () => {
-  const userLogin = await loginAs('user@example.com', 'User123!');
+  const userLogin = await loginAs('moderator@example.com', 'Moderator123!');
   const created = await jsonRequest('/courses', {
     method: 'POST',
     token: userLogin.accessToken,
@@ -205,7 +214,8 @@ test('обновить курс может только его автор или
   });
   const course = (await created.json()).data;
 
-  const moderatorLogin = await loginAs('moderator@example.com', 'Moderator123!');
+  await createUser('another-teacher@example.com', 'Another123!', ROLES.MODERATOR);
+  const moderatorLogin = await loginAs('another-teacher@example.com', 'Another123!');
   const foreignUpdate = await jsonRequest(`/courses/${course.id}`, {
     method: 'PUT',
     token: moderatorLogin.accessToken,
@@ -233,7 +243,7 @@ test('обновить курс может только его автор или
 });
 
 test('CRUD курсов валидирует UUID, query и входные поля', async () => {
-  const userLogin = await loginAs('user@example.com', 'User123!');
+  const userLogin = await loginAs('moderator@example.com', 'Moderator123!');
   const created = await jsonRequest('/courses', {
     method: 'POST',
     token: userLogin.accessToken,
@@ -277,14 +287,14 @@ test('CRUD курсов валидирует UUID, query и входные по�
 });
 
 test('черновики скрыты из публичного каталога, но доступны автору и администратору', async () => {
-  const draft = await Course.create({ ...coursePayload(), published: false, createdBy: users.user.id });
+  const draft = await Course.create({ ...coursePayload(), published: false, createdBy: users.moderator.id });
   await Course.create({ ...coursePayload(), title: 'Чужой черновик', published: false, createdBy: users.admin.id });
   const publicCatalog = await fetch(`${baseUrl}/courses`);
   assert.deepEqual((await publicCatalog.json()).data, []);
   const readDraft = (headers) => fetch(`${baseUrl}/courses/${draft.id}`, { headers });
   const authorize = async (email, password) => ({ authorization: `Bearer ${(await loginAs(email, password)).accessToken}` });
-  const author = await authorize('user@example.com', 'User123!');
-  const moderator = await authorize('moderator@example.com', 'Moderator123!');
+  const author = await authorize('moderator@example.com', 'Moderator123!');
+  const moderator = await authorize('user@example.com', 'User123!');
   const admin = await authorize('admin@example.com', 'Admin123!');
 
   assert.equal((await readDraft()).status, 404);
@@ -297,10 +307,10 @@ test('черновики скрыты из публичного каталога
 });
 
 test('автор планирует и отменяет вебинар, ссылка открывается только в окно эфира', async () => {
-  const author = await loginAs('user@example.com', 'User123!');
-  const foreign = await loginAs('moderator@example.com', 'Moderator123!');
-  const course = await Course.create({ ...coursePayload(), createdBy: users.user.id });
-  const otherCourse = await Course.create({ ...coursePayload(), createdBy: users.user.id });
+  const author = await loginAs('moderator@example.com', 'Moderator123!');
+  const foreign = await loginAs('user@example.com', 'User123!');
+  const course = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
+  const otherCourse = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
   const path = `/webinars/manage/${course.id}`;
   const webinar = {
     title: 'Введение в программу',
@@ -343,6 +353,8 @@ test('автор планирует и отменяет вебинар, ссыл
 test('пользователь записывается на курс, видит его в кабинете и отменяет запись', async () => {
   const userLogin = await loginAs('user@example.com', 'User123!');
   const course = await Course.create({ ...coursePayload(), createdBy: users.admin.id });
+  await Lesson.create({ courseId: course.id, title: 'Введение', position: 1, durationMinutes: 45, content: 'Учебный материал вводного занятия.' });
+  await Assessment.create({ ...assessmentPayload(), courseId: course.id });
 
   const enrolled = await fetch(`${baseUrl}/enrollments/${course.id}`, {
     method: 'POST',
@@ -375,13 +387,15 @@ test('пользователь записывается на курс, види�
   assert.equal(await Enrollment.count(), 0);
 });
 
-test('прогресс обучения выпускает публично проверяемый сертификат', async () => {
+test('сертификат выдаётся только после занятий и успешного итогового теста', async () => {
   const userLogin = await loginAs('user@example.com', 'User123!');
   const course = await Course.create({ ...coursePayload(), createdBy: users.admin.id });
   const lessons = await Lesson.bulkCreate([
-    { courseId: course.id, title: 'Введение', position: 1, durationMinutes: 45 },
-    { courseId: course.id, title: 'Практика', position: 2, durationMinutes: 90 },
+    { courseId: course.id, title: 'Введение', position: 1, durationMinutes: 45, content: 'Учебный материал вводного занятия.' },
+    { courseId: course.id, title: 'Практика', position: 2, durationMinutes: 90, content: 'Практические задания для слушателя.' },
   ]);
+  const exam = assessmentPayload();
+  await Assessment.create({ ...exam, courseId: course.id });
   await Enrollment.create({ userId: users.user.id, courseId: course.id });
 
   const initialPlan = await fetch(`${baseUrl}/learning/${course.id}`, {
@@ -398,6 +412,14 @@ test('прогресс обучения выпускает публично пр
     );
     assert.equal(completed.status, 200);
   }
+  assert.equal(await Certificate.count(), 0);
+  assert.equal((await Enrollment.findOne()).status, 'active');
+  const submitted = await jsonRequest(`/learning/${course.id}/assessment/attempts`, {
+    method: 'POST', token: userLogin.accessToken,
+    body: { answers: exam.questions.map((question) => ({ questionId: question.id, optionId: question.correctOptionId })) },
+  });
+  assert.equal(submitted.status, 201);
+  assert.equal((await submitted.json()).data.attempt.score, 100);
 
   const certificates = await fetch(`${baseUrl}/certificates/me`, {
     headers: { authorization: `Bearer ${userLogin.accessToken}` },
@@ -420,7 +442,12 @@ test('прогресс обучения выпускает публично пр
   const verificationBody = await verification.json();
   assert.equal(verification.status, 200);
   assert.equal(verificationBody.data.valid, true);
-  assert.equal(verificationBody.data.studentEmail, users.user.email);
+  assert.equal(verificationBody.data.studentName, users.user.fullName);
+  assert.equal(verificationBody.data.studentEmail, undefined);
+  const downloaded = await fetch(`${baseUrl}/certificates/verify/${certificate.number}/download`);
+  assert.equal(downloaded.status, 200);
+  assert.match(downloaded.headers.get('content-type'), /application\/pdf/);
+  assert.equal(Buffer.from(await downloaded.arrayBuffer()).subarray(0, 5).toString(), '%PDF-');
 });
 
 test('только admin управляет пользователями, секретные поля не выдаются', async () => {
@@ -448,6 +475,290 @@ test('только admin управляет пользователями, сек
   assert.equal((await changed.json()).data.role, 'moderator');
 });
 
+test('CRUD занятий проверяет владельца, порядок, содержимое и сохраняет изменения', async () => {
+  const teacher = await loginAs('moderator@example.com', 'Moderator123!');
+  const student = await loginAs('user@example.com', 'User123!');
+  const course = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
+  const foreign = await Course.create({ ...coursePayload(), createdBy: users.admin.id });
+  const path = `/curriculum/${course.id}`;
+  const input = { title: 'Введение в безопасность', position: 1, durationMinutes: 45,
+    content: 'Учебный материал: работа с конфиденциальными данными.', resourceUrl: 'https://example.com/material' };
+  assert.equal((await fetch(`${baseUrl}${path}`)).status, 401);
+  assert.equal((await fetch(`${baseUrl}${path}`, { headers: { authorization: `Bearer ${student.accessToken}` } })).status, 403);
+  assert.equal((await jsonRequest(`/curriculum/${foreign.id}/lessons`, { method: 'POST', token: teacher.accessToken, body: input })).status, 403);
+  assert.equal((await jsonRequest(`${path}/lessons`, { method: 'POST', token: teacher.accessToken, body: { ...input, content: '<script>bad</script>' } })).status, 400);
+  assert.equal((await jsonRequest(`${path}/lessons`, { method: 'POST', token: teacher.accessToken, body: { ...input, resourceUrl: 'javascript:alert(1)' } })).status, 400);
+  assert.equal((await jsonRequest(`${path}/lessons`, { method: 'POST', token: teacher.accessToken, body: { ...input, courseId: foreign.id } })).status, 400);
+  const created = await jsonRequest(`${path}/lessons`, { method: 'POST', token: teacher.accessToken, body: input });
+  assert.equal(created.status, 201);
+  const lesson = (await created.json()).data;
+  const detail = await fetch(`${baseUrl}${path}/lessons/${lesson.id}`, { headers: { authorization: `Bearer ${teacher.accessToken}` } });
+  assert.equal(detail.status, 200);
+  assert.equal((await detail.json()).data.content, input.content);
+  assert.equal((await jsonRequest(`${path}/lessons`, { method: 'POST', token: teacher.accessToken, body: input })).status, 409);
+  const updated = await jsonRequest(`${path}/lessons/${lesson.id}`, { method: 'PUT', token: teacher.accessToken,
+    body: { ...input, title: 'Обновлённое вводное занятие', position: 2 } });
+  assert.equal(updated.status, 200);
+  const plan = await fetch(`${baseUrl}${path}`, { headers: { authorization: `Bearer ${teacher.accessToken}` } });
+  assert.equal((await plan.json()).data.lessons[0].position, 2);
+  const removed = await fetch(`${baseUrl}${path}/lessons/${lesson.id}`, { method: 'DELETE', headers: { authorization: `Bearer ${teacher.accessToken}` } });
+  assert.equal(removed.status, 204);
+  assert.equal(await Lesson.count(), 0);
+});
+
+test('тест редактируется до записи слушателей, ключ ответа проходит проверку', async () => {
+  const teacher = await loginAs('moderator@example.com', 'Moderator123!');
+  const course = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
+  const path = `/curriculum/${course.id}/assessment`;
+  const exam = assessmentPayload();
+  const save = (body) => jsonRequest(path, { method: 'PUT', token: teacher.accessToken, body });
+  const invalid = { ...exam, questions: [{ ...exam.questions[0], correctOptionId: idGenerator.newId() }] };
+  assert.equal((await save(invalid)).status, 400);
+  assert.equal((await save({ ...exam, maxAttempts: 0 })).status, 400);
+  assert.equal((await save({ ...exam, questions: [exam.questions[0], exam.questions[0]] })).status, 400);
+  assert.equal((await save(exam)).status, 200);
+  assert.equal((await save({ ...exam, title: 'Обновлённая проверка' })).status, 200);
+  assert.equal(await Assessment.count(), 1);
+  const removed = await fetch(`${baseUrl}${path}`, { method: 'DELETE', headers: { authorization: `Bearer ${teacher.accessToken}` } });
+  assert.equal(removed.status, 204);
+  assert.equal(await Assessment.count(), 0);
+});
+
+test('программа с историей обучения не меняется даже после отмены записи', async () => {
+  const teacher = await loginAs('moderator@example.com', 'Moderator123!');
+  const course = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
+  const lesson = await Lesson.create({ courseId: course.id, title: 'Введение', position: 1, durationMinutes: 45, content: 'Полный учебный материал занятия.' });
+  const enrollment = await Enrollment.create({ userId: users.user.id, courseId: course.id });
+  const input = { title: 'Новое занятие', position: 2, durationMinutes: 60, content: 'Учебный материал следующего занятия.' };
+  const path = `/curriculum/${course.id}`;
+  assert.equal((await jsonRequest(`${path}/lessons`, { method: 'POST', token: teacher.accessToken, body: input })).status, 409);
+  assert.equal((await jsonRequest(`${path}/assessment`, { method: 'PUT', token: teacher.accessToken, body: assessmentPayload() })).status, 409);
+  const removed = await fetch(`${baseUrl}${path}/lessons/${lesson.id}`, { method: 'DELETE', headers: { authorization: `Bearer ${teacher.accessToken}` } });
+  assert.equal(removed.status, 409);
+  await LessonProgress.create({ userId: users.user.id, lessonId: lesson.id, completedAt: new Date() });
+  await enrollment.destroy();
+  const afterCancellation = await jsonRequest(`${path}/lessons`, { method: 'POST', token: teacher.accessToken, body: input });
+  assert.equal(afterCancellation.status, 409);
+});
+
+test('итоговый тест закрыт до занятий, чужой курс не раскрывает материалы и ключ', async () => {
+  const student = await loginAs('user@example.com', 'User123!');
+  const course = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
+  const lesson = await Lesson.create({ courseId: course.id, title: 'Введение', position: 1, durationMinutes: 45, content: 'Изучите принципы защиты веб-приложений.' });
+  const exam = assessmentPayload();
+  await Assessment.create({ ...exam, courseId: course.id });
+  const headers = { authorization: `Bearer ${student.accessToken}` };
+  assert.equal((await fetch(`${baseUrl}/learning/${course.id}`, { headers })).status, 403);
+  await Enrollment.create({ userId: users.user.id, courseId: course.id });
+  const before = (await (await fetch(`${baseUrl}/learning/${course.id}`, { headers })).json()).data;
+  assert.deepEqual(before.assessment.questions, []);
+  const submit = () => jsonRequest(`/learning/${course.id}/assessment/attempts`, { method: 'POST', token: student.accessToken,
+    body: { answers: [{ questionId: exam.questions[0].id, optionId: exam.questions[0].correctOptionId }] } });
+  assert.equal((await submit()).status, 409);
+  await LessonProgress.create({ userId: users.user.id, lessonId: lesson.id, completedAt: new Date() });
+  const after = (await (await fetch(`${baseUrl}/learning/${course.id}`, { headers })).json()).data;
+  assert.equal(after.assessment.unlocked, true);
+  assert.equal(after.assessment.questions.length, 1);
+  assert.equal(after.assessment.questions[0].correctOptionId, undefined);
+  assert.equal(JSON.stringify(after).includes('correctOptionId'), false);
+});
+
+test('подмена ответов и баллов не расходует попытки; неверные ответы исчерпывают лимит', async () => {
+  const student = await loginAs('user@example.com', 'User123!');
+  const course = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
+  const lesson = await Lesson.create({ courseId: course.id, title: 'Введение', position: 1, durationMinutes: 45, content: 'Изучите принципы защиты веб-приложений.' });
+  const exam = assessmentPayload({ maxAttempts: 2 });
+  await Assessment.create({ ...exam, courseId: course.id });
+  await Enrollment.create({ userId: users.user.id, courseId: course.id });
+  await LessonProgress.create({ userId: users.user.id, lessonId: lesson.id, completedAt: new Date() });
+  const submit = (body) => jsonRequest(`/learning/${course.id}/assessment/attempts`, { method: 'POST', token: student.accessToken, body });
+  assert.equal((await submit({ answers: [{ questionId: idGenerator.newId(), optionId: idGenerator.newId() }] })).status, 400);
+  const wrongAnswer = { questionId: exam.questions[0].id, optionId: exam.questions[0].options[1].id };
+  assert.equal((await submit({ answers: [wrongAnswer], score: 100, passed: true })).status, 400);
+  assert.equal((await submit({ answers: [wrongAnswer, wrongAnswer] })).status, 400);
+  assert.equal(await AssessmentAttempt.count(), 0);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const response = await submit({ answers: [wrongAnswer] });
+    assert.equal(response.status, 201);
+    assert.equal((await response.json()).data.attempt.score, 0);
+  }
+  const exhausted = await submit({ answers: [{ ...wrongAnswer, optionId: exam.questions[0].correctOptionId }] });
+  assert.equal(exhausted.status, 409);
+  assert.equal((await exhausted.json()).error.code, 'ATTEMPTS_EXHAUSTED');
+  assert.equal(await AssessmentAttempt.count(), 2);
+  assert.equal(await Certificate.count(), 0);
+  assert.equal((await Enrollment.findOne()).status, 'active');
+});
+
+test('профиль не позволяет изменить роль, сертификат сохраняет снимок данных и не дублируется', async () => {
+  const student = await loginAs('user@example.com', 'User123!');
+  const token = student.accessToken;
+  const profile = (body) => jsonRequest('/auth/profile', { method: 'PUT', token, body });
+  assert.equal((await profile({ fullName: 'Иванов Иван', role: 'admin' })).status, 400);
+  assert.equal((await profile({ fullName: '<script>alert(1)</script>' })).status, 400);
+  assert.equal((await profile({ fullName: 'Иванов Иван Иванович' })).status, 200);
+  const course = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
+  const lesson = await Lesson.create({ courseId: course.id, title: 'Введение', position: 1, durationMinutes: 45, content: 'Изучите принципы защиты веб-приложений.' });
+  const exam = assessmentPayload();
+  await Assessment.create({ ...exam, courseId: course.id });
+  await Enrollment.create({ userId: users.user.id, courseId: course.id });
+  await LessonProgress.create({ userId: users.user.id, lessonId: lesson.id, completedAt: new Date() });
+  await users.user.update({ fullName: null });
+  const submit = () => jsonRequest(`/learning/${course.id}/assessment/attempts`, { method: 'POST', token,
+    body: { answers: [{ questionId: exam.questions[0].id, optionId: exam.questions[0].correctOptionId }] } });
+  assert.equal((await submit()).status, 409);
+  assert.equal(await AssessmentAttempt.count(), 0);
+  await profile({ fullName: 'Иванов Иван Иванович' });
+  const result = await submit();
+  assert.equal(result.status, 201);
+  const certificate = (await result.json()).data.certificate;
+  assert.equal((await submit()).status, 409);
+  const complete = await fetch(`${baseUrl}/learning/${course.id}/lessons/${lesson.id}/complete`, { method: 'POST', headers: { authorization: `Bearer ${token}` } });
+  assert.equal(complete.status, 200);
+  assert.equal(await Certificate.count(), 1);
+  await profile({ fullName: 'Петров Пётр Петрович' });
+  await course.update({ title: 'Новое название программы', durationHours: 99 });
+  const verified = await fetch(`${baseUrl}/certificates/verify/${certificate.number}`);
+  const data = (await verified.json()).data;
+  assert.equal(data.studentName, 'Иванов Иван Иванович');
+  assert.equal(data.courseTitle, coursePayload().title);
+  assert.equal(data.durationHours, coursePayload().durationHours);
+});
+
+test('курс без сертификата завершается без его выдачи, пустое занятие завершить нельзя', async () => {
+  const student = await loginAs('user@example.com', 'User123!');
+  const course = await Course.create({ ...coursePayload(), certificateIssued: false, createdBy: users.moderator.id });
+  const lesson = await Lesson.create({ courseId: course.id, title: 'Введение', position: 1, durationMinutes: 45 });
+  await Enrollment.create({ userId: users.user.id, courseId: course.id });
+  const complete = () => fetch(`${baseUrl}/learning/${course.id}/lessons/${lesson.id}/complete`, {
+    method: 'POST', headers: { authorization: `Bearer ${student.accessToken}` },
+  });
+  assert.equal((await complete()).status, 409);
+  await lesson.update({ content: 'Учебный материал вводного занятия.' });
+  assert.equal((await complete()).status, 200);
+  assert.equal((await Enrollment.findOne()).status, 'completed');
+  assert.equal(await Certificate.count(), 0);
+});
+
+test('список слушателей доступен только автору-преподавателю и администратору', async () => {
+  const teacher = await loginAs('moderator@example.com', 'Moderator123!');
+  const student = await loginAs('user@example.com', 'User123!');
+  const course = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
+  const lesson = await Lesson.create({ courseId: course.id, title: 'Введение', position: 1, durationMinutes: 45 });
+  await Enrollment.create({ userId: users.user.id, courseId: course.id });
+  await LessonProgress.create({ userId: users.user.id, lessonId: lesson.id, completedAt: new Date() });
+  const path = `${baseUrl}/curriculum/${course.id}/students`;
+  assert.equal((await fetch(path)).status, 401);
+  assert.equal((await fetch(path, { headers: { authorization: `Bearer ${student.accessToken}` } })).status, 403);
+  const response = await fetch(path, { headers: { authorization: `Bearer ${teacher.accessToken}` } });
+  assert.equal(response.status, 200);
+  const data = (await response.json()).data[0];
+  assert.equal(data.completedLessons, 1);
+  assert.equal(data.email, users.user.email);
+  assert.equal(data.passwordHash, undefined);
+});
+
+test('нельзя удалить курс с историей или поменять правила сертификации', async () => {
+  const admin = await loginAs('admin@example.com', 'Admin123!');
+  const course = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
+  await Enrollment.create({ userId: users.user.id, courseId: course.id });
+  const update = await jsonRequest(`/courses/${course.id}`, { method: 'PUT', token: admin.accessToken,
+    body: { ...coursePayload(), certificateIssued: false } });
+  assert.equal(update.status, 409);
+  const remove = await fetch(`${baseUrl}/courses/${course.id}`, { method: 'DELETE', headers: { authorization: `Bearer ${admin.accessToken}` } });
+  assert.equal(remove.status, 409);
+  assert.equal(await Course.count(), 1);
+  const archive = await jsonRequest(`/courses/${course.id}`, { method: 'PUT', token: admin.accessToken,
+    body: { ...coursePayload(), published: false } });
+  assert.equal(archive.status, 200);
+});
+
+test('запись на пустой или неготовый к сертификации курс отклоняется', async () => {
+  const student = await loginAs('user@example.com', 'User123!');
+  const course = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
+  const enroll = () => fetch(`${baseUrl}/enrollments/${course.id}`, { method: 'POST', headers: { authorization: `Bearer ${student.accessToken}` } });
+  assert.equal((await enroll()).status, 409);
+  await Lesson.create({ courseId: course.id, title: 'Введение', position: 1, durationMinutes: 45, content: 'Учебный материал вводного занятия.' });
+  assert.equal((await enroll()).status, 409);
+  const assessment = await Assessment.create({ ...assessmentPayload(), courseId: course.id, published: false });
+  assert.equal((await enroll()).status, 409);
+  assert.equal(await Enrollment.count(), 0);
+  await assessment.update({ published: true });
+  assert.equal((await enroll()).status, 201);
+});
+
+test('параллельная сдача теста создаёт ровно одну попытку и один сертификат', {
+  skip: !process.env.TEST_DATABASE_URL && 'Блокировки строк проверяются на PostgreSQL: npm run test:postgres',
+}, async () => {
+  const student = await loginAs('user@example.com', 'User123!');
+  const course = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
+  const lesson = await Lesson.create({ courseId: course.id, title: 'Введение', position: 1, durationMinutes: 45, content: 'Учебный материал вводного занятия.' });
+  const exam = assessmentPayload({ maxAttempts: 1 });
+  await Assessment.create({ ...exam, courseId: course.id });
+  await Enrollment.create({ userId: users.user.id, courseId: course.id });
+  await LessonProgress.create({ userId: users.user.id, lessonId: lesson.id, completedAt: new Date() });
+  const responses = await Promise.all(Array.from({ length: 5 }, () => jsonRequest(`/learning/${course.id}/assessment/attempts`, {
+    method: 'POST', token: student.accessToken,
+    body: { answers: [{ questionId: exam.questions[0].id, optionId: exam.questions[0].correctOptionId }] },
+  })));
+  assert.deepEqual(responses.map((response) => response.status).sort(), [201, 409, 409, 409, 409]);
+  assert.equal(await AssessmentAttempt.count(), 1);
+  assert.equal(await Certificate.count(), 1);
+  assert.equal((await Enrollment.findOne()).status, 'completed');
+});
+
+test('параллельные неверные ответы не обходят лимит попыток', {
+  skip: !process.env.TEST_DATABASE_URL && 'Блокировки строк проверяются на PostgreSQL: npm run test:postgres',
+}, async () => {
+  const student = await loginAs('user@example.com', 'User123!');
+  const course = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
+  const lesson = await Lesson.create({ courseId: course.id, title: 'Введение', position: 1, durationMinutes: 45, content: 'Учебный материал вводного занятия.' });
+  const exam = assessmentPayload({ maxAttempts: 2 });
+  await Assessment.create({ ...exam, courseId: course.id });
+  await Enrollment.create({ userId: users.user.id, courseId: course.id });
+  await LessonProgress.create({ userId: users.user.id, lessonId: lesson.id, completedAt: new Date() });
+  const responses = await Promise.all(Array.from({ length: 5 }, () => jsonRequest(`/learning/${course.id}/assessment/attempts`, {
+    method: 'POST', token: student.accessToken,
+    body: { answers: [{ questionId: exam.questions[0].id, optionId: exam.questions[0].options[1].id }] },
+  })));
+  assert.deepEqual(responses.map((response) => response.status).sort(), [201, 201, 409, 409, 409]);
+  assert.equal(await AssessmentAttempt.count(), 2);
+  assert.equal(await Certificate.count(), 0);
+});
+
+test('ошибка выдачи сертификата откатывает успешную попытку и завершение курса', {
+  skip: !process.env.TEST_DATABASE_URL && 'Настоящий rollback проверяется на PostgreSQL: npm run test:postgres',
+}, async () => {
+  const student = await loginAs('user@example.com', 'User123!');
+  const course = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
+  const otherCourse = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
+  const lesson = await Lesson.create({ courseId: course.id, title: 'Введение', position: 1, durationMinutes: 45, content: 'Учебный материал вводного занятия.' });
+  const exam = assessmentPayload();
+  await Assessment.create({ ...exam, courseId: course.id });
+  await Enrollment.create({ userId: users.user.id, courseId: course.id });
+  await LessonProgress.create({ userId: users.user.id, lessonId: lesson.id, completedAt: new Date() });
+  await Certificate.create({ userId: users.user.id, courseId: otherCourse.id,
+    number: 'CERT-2026-AAAAAAAAAA', issuedAt: new Date('2026-12-02T10:00:00Z') });
+  const service = container.services.learning;
+  const originalIds = service.idGenerator;
+  const originalClock = service.clock;
+  try {
+    service.idGenerator = { newId: () => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' };
+    service.clock = { now: () => new Date('2026-12-02T10:00:00Z') };
+    const response = await jsonRequest(`/learning/${course.id}/assessment/attempts`, {
+      method: 'POST', token: student.accessToken,
+      body: { answers: [{ questionId: exam.questions[0].id, optionId: exam.questions[0].correctOptionId }] },
+    });
+    assert.equal(response.status, 409);
+    assert.equal(await AssessmentAttempt.count(), 0);
+    assert.equal((await Enrollment.findOne()).status, 'active');
+    assert.equal(await Certificate.count({ where: { courseId: course.id } }), 0);
+  } finally {
+    service.idGenerator = originalIds;
+    service.clock = originalClock;
+  }
+});
+
 test('CORS отклоняет origin вне белого списка', async () => {
   const allowed = await fetch(`${baseUrl}/health`, { headers: { origin: 'http://allowed.example' } });
   assert.equal(allowed.status, 200);
@@ -460,6 +771,7 @@ test('CORS отклоняет origin вне белого списка', async ()
 async function createUser(email, password, role) {
   return User.scope('withSecrets').create({
     email,
+    fullName: 'Иванов Иван Иванович',
     passwordHash: await bcrypt.hash(password, 4),
     role,
   });
@@ -496,5 +808,16 @@ function coursePayload() {
     certificateIssued: true,
     webinarUrl: 'https://webinars.example.com/secure-api',
     published: true,
+  };
+}
+
+function assessmentPayload({ maxAttempts = 3 } = {}) {
+  const questionId = idGenerator.newId();
+  const correct = idGenerator.newId();
+  const wrong = idGenerator.newId();
+  return {
+    title: 'Итоговая проверка знаний', passingScore: 70, maxAttempts, published: true,
+    questions: [{ id: questionId, prompt: 'Где хранится секрет подписи JWT?',
+      options: [{ id: correct, text: 'Только на сервере' }, { id: wrong, text: 'В коде браузера' }], correctOptionId: correct }],
   };
 }

@@ -1,27 +1,27 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import {
   ApiError,
   Certificate,
   Course,
   Enrollment,
-  LearningPlan,
   Webinar,
   cancelEnrollment,
-  completeLesson,
   enrollInCourse,
   getCertificates,
   getCourses,
   getHealth,
-  getLearningPlan,
   getMyEnrollments,
   getUpcomingWebinars,
   register,
 } from './api';
 import { formatLabels } from './courses/courseFields';
 import { useSession } from './sessionContext';
+import MobileNavigation from './MobileNavigation';
+import { formatDate, formatCertificateDate } from './shared/dateTime';
 
 export default function HomePage() {
+  const navigate = useNavigate();
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [catalogError, setCatalogError] = useState(false);
@@ -35,7 +35,6 @@ export default function HomePage() {
   const [authBusy, setAuthBusy] = useState(false);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [busyCourseId, setBusyCourseId] = useState('');
-  const [learningPlan, setLearningPlan] = useState<LearningPlan | null>(null);
   const [webinars, setWebinars] = useState<Webinar[]>([]);
   const [certificates, setCertificates] = useState<Certificate[]>([]);
 
@@ -114,50 +113,8 @@ export default function HomePage() {
     setMessage('Вы вышли из аккаунта.');
   }
 
-  async function openLearning(courseId: string) {
-    setBusyCourseId(courseId);
-    try {
-      const result = await getLearningPlan(courseId);
-      setLearningPlan(result.data);
-    } catch (error) {
-      setMessage(error instanceof ApiError ? error.message : 'Не удалось открыть программу');
-    } finally {
-      setBusyCourseId('');
-    }
-  }
-
-  async function markLessonComplete(lessonId: string) {
-    if (!learningPlan) return;
-    setBusyCourseId(lessonId);
-    try {
-      const result = await completeLesson(learningPlan.course.id, lessonId);
-      const issuedCertificate = result.data.certificate
-        ? { ...result.data.certificate, courseTitle: learningPlan.course.title }
-        : null;
-      setLearningPlan({
-        ...learningPlan,
-        lessons: learningPlan.lessons.map((lesson) => (
-          lesson.id === lessonId ? { ...lesson, completed: true } : lesson
-        )),
-        progress: result.data.progress,
-        certificate: issuedCertificate,
-      });
-      if (issuedCertificate) {
-        setEnrollments((items) => items.map((item) => (
-          item.courseId === learningPlan.course.id ? { ...item, status: 'completed' } : item
-        )));
-        setCertificates((items) => (
-          items.some((item) => item.id === issuedCertificate.id)
-            ? items
-            : [issuedCertificate as Certificate, ...items]
-        ));
-        setMessage('Курс завершён — сертификат выпущен автоматически.');
-      }
-    } catch (error) {
-      setMessage(error instanceof ApiError ? error.message : 'Не удалось сохранить прогресс');
-    } finally {
-      setBusyCourseId('');
-    }
+  function openLearning(courseId: string) {
+    navigate(`/learn/${courseId}`);
   }
 
   async function toggleEnrollment(course: Course) {
@@ -196,11 +153,13 @@ export default function HomePage() {
         </a>
         <nav className="topbar-nav" aria-label="Основная навигация">
           <Link to="/courses">Каталог</Link>
-          {user && <Link to="/courses/mine">Мои курсы</Link>}
+          {user && user.role !== 'user' && <Link to="/courses/mine">Кабинет преподавателя</Link>}
+          {user && <Link to="/profile">Профиль</Link>}
           <a href="#webinars">Вебинары</a>
           {user && <a href="#my-courses">Мои программы</a>}
           <a href="#monitoring">Состояние</a>
         </nav>
+        <MobileNavigation />
         {user ? (
           <div className="user-actions">
             <span className="user-pill">{user.email} · {user.role}</span>
@@ -216,7 +175,7 @@ export default function HomePage() {
             <h1>Курсы, вебинары и сертификаты для следующего шага в карьере</h1>
             <p className="hero-text">
               Выбирайте программы профессиональной переподготовки, проходите обучение
-              онлайн или очно и подтверждайте компетенции официальным сертификатом.
+              и подтверждайте прохождение сертификатом платформы.
             </p>
             <Link className="primary-button" to="/courses">Выбрать программу</Link>
           </div>
@@ -325,7 +284,7 @@ export default function HomePage() {
                     <div>
                       <span>{enrollment.status === 'completed' ? 'Программа пройдена' : enrollment.course.category}</span>
                       <h3>{enrollment.course.title}</h3>
-                      <p>{enrollment.status === 'completed' ? 'Сертификат выпущен и доступен ниже' : `Запись от ${new Date(enrollment.enrolledAt).toLocaleDateString('ru-RU')}`}</p>
+                      <p>{enrollment.status === 'completed' ? 'Программа обучения завершена' : `Запись от ${formatDate(enrollment.enrolledAt)}`}</p>
                     </div>
                     <div className="enrollment-actions">
                       <button type="button" className="primary-button compact-button" onClick={() => openLearning(enrollment.courseId)}>
@@ -350,7 +309,7 @@ export default function HomePage() {
                   <span>Сертификат</span>
                   <h3>{certificate.courseTitle}</h3>
                   <code>{certificate.number}</code>
-                  <p>Выдан {new Date(certificate.issuedAt).toLocaleDateString('ru-RU')}</p>
+                  <p>Выдан {formatCertificateDate(certificate.issuedAt)}</p>
                   <a href={`/certificates/verify/${certificate.number}`} target="_blank" rel="noreferrer">Проверить подлинность</a>
                 </article>
               ))}
@@ -414,41 +373,6 @@ export default function HomePage() {
           <strong>Prometheus · Grafana · Loki</strong>
         </section>
       </main>
-
-      {learningPlan && (
-        <div className="modal-backdrop" role="presentation" onClick={() => setLearningPlan(null)}>
-          <article className="course-modal learning-modal" role="dialog" aria-modal="true" aria-labelledby="learning-title" onClick={(event) => event.stopPropagation()}>
-            <button type="button" className="modal-close" aria-label="Закрыть" onClick={() => setLearningPlan(null)}>×</button>
-            <p className="eyebrow">Учебный план</p>
-            <h2 id="learning-title">{learningPlan.course.title}</h2>
-            <div className="progress-summary">
-              <div><span style={{ width: `${learningPlan.progress.percent}%` }} /></div>
-              <strong>{learningPlan.progress.percent}%</strong>
-            </div>
-            <p className="progress-copy">Завершено {learningPlan.progress.completed} из {learningPlan.progress.total} занятий</p>
-            <div className="lesson-list">
-              {learningPlan.lessons.map((lesson) => (
-                <article className={lesson.completed ? 'lesson-row completed' : 'lesson-row'} key={lesson.id}>
-                  <span>{lesson.completed ? '✓' : lesson.position}</span>
-                  <div><h3>{lesson.title}</h3><p>{lesson.durationMinutes} минут</p></div>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={lesson.completed || busyCourseId === lesson.id}
-                    onClick={() => markLessonComplete(lesson.id)}
-                  >{lesson.completed ? 'Пройдено' : 'Завершить'}</button>
-                </article>
-              ))}
-            </div>
-            {learningPlan.certificate && (
-              <div className="certificate-issued">
-                <strong>Сертификат выпущен</strong>
-                <code>{learningPlan.certificate.number}</code>
-              </div>
-            )}
-          </article>
-        </div>
-      )}
 
       <footer>
         <span>ПрофКурс · платформа профессиональной переподготовки</span>
