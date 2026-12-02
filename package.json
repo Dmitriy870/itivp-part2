@@ -8,7 +8,7 @@
     "dev": "nodemon src/main/server.js",
     "db:seed": "node src/main/seed.js",
     "db:migrate": "node src/main/migrate.js",
-    "lint": "eslint src test scripts",
+    "lint": "eslint src test scripts deploy/scripts",
     "test": "node --test --test-concurrency=1",
     "test:postgres": "node scripts/check-postgres.js",
     "test:frontend": "npm --prefix client test",

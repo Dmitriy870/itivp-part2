@@ -1,0 +1,83 @@
+name: training-coursework
+
+x-api-environment: &api-environment
+  NODE_ENV: production
+  PORT: 3000
+  DATABASE_URL: postgres://coursework:${POSTGRES_PASSWORD:?Required}@postgres:5432/coursework
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Required}
+  JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Required}
+  COOKIE_SECURE: "false"
+  REFRESH_COOKIE_PATH: /api/auth
+  CORS_ORIGINS: http://207.180.199.246:8081,http://10.91.0.1:8081
+  GLOBAL_RATE_LIMIT: 300
+  AUTH_RATE_LIMIT: 30
+  WRITE_RATE_LIMIT: 60
+  LOG_LEVEL: info
+  APP_RELEASE: ${APP_RELEASE:?Required}
+  ENABLE_TEST_ENDPOINTS: "false"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: coursework
+      POSTGRES_USER: coursework
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [app]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U coursework -d coursework]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging:
+      options: {max-size: 10m, max-file: "3"}
+
+  seed:
+    image: training-coursework-api:${APP_RELEASE:?Required}
+    profiles: [tools]
+    environment:
+      <<: *api-environment
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Required}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Required}
+      MODERATOR_EMAIL: ${MODERATOR_EMAIL:?Required}
+      MODERATOR_PASSWORD: ${MODERATOR_PASSWORD:?Required}
+    command: [node, src/main/seed.js, --if-empty]
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [app]
+    restart: "no"
+
+  api:
+    image: training-coursework-api:${APP_RELEASE:?Required}
+    restart: unless-stopped
+    environment: *api-environment
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [app]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    logging:
+      options: {max-size: 10m, max-file: "5"}
+
+  web:
+    image: training-coursework-web:${APP_RELEASE:?Required}
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
+    ports: ["8081:8080"]
+    networks: [app]
+    logging:
+      options: {max-size: 10m, max-file: "3"}
+
+networks:
+  app:
+
+volumes:
+  postgres_data:

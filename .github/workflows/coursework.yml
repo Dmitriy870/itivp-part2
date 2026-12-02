@@ -1,4 +1,4 @@
-name: Coursework checks
+name: Coursework CI and deploy
 
 on:
   push:
@@ -9,6 +9,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: coursework-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   vps-diagnostics:
@@ -34,7 +38,7 @@ jobs:
         run: |
           ssh -i ~/.ssh/coursework-deploy -o IdentitiesOnly=yes -o BatchMode=yes \
             -o ConnectTimeout=12 "$VPS_USER@$VPS_HOST" \
-            'hostname; ip -br -4 addr; ip -4 route; docker ps --format "{{.Names}} {{.Status}} {{.Ports}}"; ss -ltn; df -h /; free -h; ufw status; iptables -S INPUT; iptables -S FORWARD'
+            'hostname; ip -br -4 addr; docker ps --format "{{.Names}} {{.Status}} {{.Ports}}"; df -h /; free -h'
 
   lint:
     runs-on: ubuntu-latest
@@ -67,7 +71,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd 'pg_isready -U postgres -d training_platform_test_ci'
+          --health-cmd "pg_isready -U postgres -d training_platform_test_ci"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       TEST_DATABASE_URL: postgres://postgres:local-ci-only@127.0.0.1:5432/training_platform_test_ci
@@ -94,3 +98,41 @@ jobs:
           cache-dependency-path: client/package-lock.json
       - run: npm ci --prefix client
       - run: npm run build
+
+  deploy:
+    name: Deploy isolated coursework to Contabo
+    if: github.event_name != 'pull_request'
+    needs: [build, vps-diagnostics]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/coursework-deploy
+          chmod 600 ~/.ssh/coursework-deploy
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+      - name: Package tracked source only
+        run: git archive --format=tar.gz --output="$RUNNER_TEMP/coursework.tar.gz" HEAD
+      - name: Upload and deploy
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          RELEASE_DIR="/opt/training-platform/coursework/releases/$GITHUB_SHA"
+          ssh -i ~/.ssh/coursework-deploy -o IdentitiesOnly=yes "$VPS_USER@$VPS_HOST" "mkdir -p $RELEASE_DIR"
+          scp -i ~/.ssh/coursework-deploy "$RUNNER_TEMP/coursework.tar.gz" "$VPS_USER@$VPS_HOST:/tmp/coursework-$GITHUB_SHA.tar.gz"
+          ssh -i ~/.ssh/coursework-deploy -o IdentitiesOnly=yes "$VPS_USER@$VPS_HOST" \
+            "tar -xzf /tmp/coursework-$GITHUB_SHA.tar.gz -C $RELEASE_DIR && bash $RELEASE_DIR/deploy/scripts/deploy-coursework.sh $RELEASE_DIR $GITHUB_SHA"
+      - name: Verify externally reachable release
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          curl --fail --silent --show-error --max-time 20 "http://$VPS_HOST:8081/frontend-health"
+          curl --fail --silent --show-error --max-time 20 "http://$VPS_HOST:8081/api/health" | grep -F "$GITHUB_SHA"
