@@ -3,10 +3,9 @@ const { toEnrollmentDto } = require('../dto/enrollmentDto');
 const { assertReadyForEnrollment } = require('../../domain/learning/curriculumPolicy');
 
 class EnrollmentService {
-  constructor({ enrollmentRepository, courseRepository, learningRepository }) {
+  constructor({ enrollmentRepository, unitOfWork }) {
     this.enrollmentRepository = enrollmentRepository;
-    this.courseRepository = courseRepository;
-    this.learningRepository = learningRepository;
+    this.unitOfWork = unitOfWork;
   }
 
   async listForUser(userId) {
@@ -15,30 +14,29 @@ class EnrollmentService {
   }
 
   async enroll(userId, courseId) {
-    const enrollment = await this.learningRepository.withCourseLock(courseId, async (repository) => {
-      const course = await repository.findCourse(courseId);
+    return this.unitOfWork.withCourseLock(courseId, async (repositories) => {
+      const course = await repositories.course.findById(courseId);
       if (!course || !course.published) {
         throw new AppError(404, 'COURSE_NOT_FOUND', 'Курс не найден');
       }
-      if (await repository.findEnrollment(userId, courseId)) {
+      if (await repositories.enrollment.findForUserAndCourse(userId, courseId)) {
         throw new AppError(409, 'ALREADY_ENROLLED', 'Вы уже записаны на этот курс');
       }
-      assertReadyForEnrollment(await repository.findLessons(courseId),
-        await repository.findAssessment(courseId), course.certificateIssued);
-      return repository.createEnrollment({ userId, courseId });
+      assertReadyForEnrollment(await repositories.lesson.findForCourse(courseId),
+        await repositories.assessment.findForCourse(courseId), course.certificateIssued);
+      const enrollment = await repositories.enrollment.create({ userId, courseId });
+      return toEnrollmentDto(await repositories.enrollment.findDetailedById(enrollment.id));
     });
-    const detailedEnrollment = await this.enrollmentRepository.findDetailedById(enrollment.id);
-    return toEnrollmentDto(detailedEnrollment);
   }
 
   async cancel(userId, courseId) {
-    return this.learningRepository.withCourseLock(courseId, async (repository) => {
-      const enrollment = await repository.findEnrollment(userId, courseId);
+    return this.unitOfWork.withCourseLock(courseId, async (repositories) => {
+      const enrollment = await repositories.enrollment.findForUserAndCourse(userId, courseId);
       if (!enrollment) throw new AppError(404, 'ENROLLMENT_NOT_FOUND', 'Запись на курс не найдена');
       if (enrollment.status === 'completed') {
         throw new AppError(409, 'COURSE_ALREADY_COMPLETED', 'Завершённую программу нельзя отменить');
       }
-      await repository.deleteEnrollment(enrollment);
+      await repositories.enrollment.deleteById(enrollment.id);
     });
   }
 }

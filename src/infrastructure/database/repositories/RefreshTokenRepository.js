@@ -2,19 +2,24 @@ const BaseRepository = require('./BaseRepository');
 const { RefreshToken } = require('../models');
 
 class RefreshTokenRepository extends BaseRepository {
-  constructor() {
-    super(RefreshToken);
+  constructor(transaction) {
+    super(RefreshToken, transaction);
   }
 
   findByTokenId(id) {
-    return RefreshToken.findByPk(id);
+    return this.findById(id);
   }
 
-  revokeAllForUser(userId, revokedAt) {
-    return RefreshToken.update(
+  revokeById(id, revokedAt) {
+    return this.updateById(id, { revokedAt });
+  }
+
+  async revokeAllForUser(userId, revokedAt) {
+    const [count] = await RefreshToken.update(
       { revokedAt },
-      { where: { userId, revokedAt: null } },
+      { ...this.options, where: { userId, revokedAt: null } },
     );
+    return count;
   }
 }
 

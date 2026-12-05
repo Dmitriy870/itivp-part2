@@ -1,7 +1,6 @@
 const { toIsoDate } = require('./dateDto');
 
-function toUserDto(user) {
-  const value = user.get ? user.get({ plain: true }) : user;
+function toUserDto(value) {
   return {
     id: value.id,
     email: value.email,

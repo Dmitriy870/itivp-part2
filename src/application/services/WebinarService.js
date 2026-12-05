@@ -42,13 +42,13 @@ class WebinarService {
     await this.requireManager(courseId, actor);
     const webinar = await this.requireWebinar(courseId, id);
     if (input.scheduledAt.getTime() !== webinar.scheduledAt.getTime()) this.requireFuture(input.scheduledAt);
-    return toWebinarDto(await webinar.update(input));
+    return toWebinarDto(await this.webinarRepository.updateById(webinar.id, input));
   }
 
   async remove(courseId, id, actor) {
     await this.requireManager(courseId, actor);
     const webinar = await this.requireWebinar(courseId, id);
-    await webinar.destroy();
+    await this.webinarRepository.deleteById(webinar.id);
   }
 
   async requireManager(courseId, actor) {

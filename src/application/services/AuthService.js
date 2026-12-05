@@ -43,7 +43,7 @@ class AuthService {
 
   async login(input, requestMeta) {
     const email = input.email.toLowerCase();
-    const user = await this.userRepository.findByEmailWithSecrets(email);
+    let user = await this.userRepository.findByEmailWithSecrets(email);
 
     if (!user) {
       await this.passwordHasher.compareWithDummy(input.password);
@@ -58,7 +58,7 @@ class AuthService {
     }
 
     if (user.lockUntil && user.lockUntil <= now) {
-      await user.update({ failedAttempts: 0, lockUntil: null });
+      user = await this.userRepository.updateLoginState(user.id, { failedAttempts: 0, lockUntil: null });
     }
 
     const passwordMatches = await this.passwordHasher.compare(input.password, user.passwordHash);
@@ -68,7 +68,7 @@ class AuthService {
         ? this.clock.addMinutes(now, LOCK_MINUTES)
         : null;
 
-      await user.update({ failedAttempts, lockUntil });
+      await this.userRepository.updateLoginState(user.id, { failedAttempts, lockUntil });
       this.securityLog('LOGIN_FAILED', {
         userId: user.id,
         email,
@@ -79,7 +79,7 @@ class AuthService {
       throw this.invalidCredentialsError();
     }
 
-    await user.update({ failedAttempts: 0, lockUntil: null });
+    user = await this.userRepository.updateLoginState(user.id, { failedAttempts: 0, lockUntil: null });
     const tokens = await this.issueTokenPair(user, requestMeta);
     return { user: toUserDto(user), ...tokens };
   }
@@ -114,7 +114,7 @@ class AuthService {
     const user = await this.userRepository.findById(payload.sub);
     if (!user) throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Недействительный refresh-токен');
 
-    await storedToken.update({ revokedAt: this.clock.now() });
+    await this.refreshTokenRepository.revokeById(storedToken.id, this.clock.now());
     const tokens = await this.issueTokenPair(user, requestMeta);
     return { user: toUserDto(user), ...tokens };
   }
@@ -125,7 +125,7 @@ class AuthService {
       const payload = this.tokenProvider.verifyRefreshToken(rawToken);
       const storedToken = await this.refreshTokenRepository.findByTokenId(payload.jti);
       if (storedToken && !storedToken.revokedAt) {
-        await storedToken.update({ revokedAt: this.clock.now() });
+        await this.refreshTokenRepository.revokeById(storedToken.id, this.clock.now());
       }
     } catch {
       // Logout remains idempotent and does not reveal token validity.

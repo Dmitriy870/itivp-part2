@@ -1,8 +1,7 @@
 const { toIsoDate } = require('./dateDto');
 const { toCourseDto } = require('./courseDto');
 
-function toEnrollmentDto(enrollment) {
-  const value = enrollment.get ? enrollment.get({ plain: true }) : enrollment;
+function toEnrollmentDto(value) {
   return {
     id: value.id,
     status: value.status,

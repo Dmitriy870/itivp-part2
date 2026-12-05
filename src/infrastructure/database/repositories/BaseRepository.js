@@ -1,30 +1,33 @@
+const { toRecord, toRecords } = require('./toRecord');
+
 class BaseRepository {
-  constructor(model) {
+  constructor(model, transaction) {
     this.model = model;
+    this.options = transaction ? { transaction } : {};
   }
 
-  findById(id, options = {}) {
-    return this.model.findByPk(id, options);
+  async findById(id) {
+    return toRecord(await this.model.findByPk(id, this.options));
   }
 
-  findAll(options = {}) {
-    return this.model.findAll(options);
+  async findAll() {
+    return toRecords(await this.model.findAll(this.options));
   }
 
-  create(values, options = {}) {
-    return this.model.create(values, options);
+  async create(values) {
+    return toRecord(await this.model.create(values, this.options));
   }
 
-  async updateById(id, values, options = {}) {
-    const entity = await this.findById(id, options);
+  async updateById(id, values) {
+    const entity = await this.model.findByPk(id, this.options);
     if (!entity) return null;
-    return entity.update(values, options);
+    return toRecord(await entity.update(values, this.options));
   }
 
-  async deleteById(id, options = {}) {
-    const entity = await this.findById(id, options);
+  async deleteById(id) {
+    const entity = await this.model.findByPk(id, this.options);
     if (!entity) return false;
-    await entity.destroy(options);
+    await entity.destroy(this.options);
     return true;
   }
 }

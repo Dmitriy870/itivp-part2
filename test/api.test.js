@@ -174,6 +174,21 @@ test('пять неверных паролей блокируют аккаунт
   });
   assert.equal(blocked.status, 423);
   assert.equal((await blocked.json()).error.code, 'ACCOUNT_LOCKED');
+
+  // После истечения блокировки сервис работает с новой обычной записью,
+  // а не рассчитывает на побочную мутацию экземпляра Sequelize.
+  await container.repositories.user.updateLoginState(users.user.id, {
+    failedAttempts: 5, lockUntil: new Date(Date.now() - 1000),
+  });
+  const retry = await jsonRequest('/auth/login', {
+    method: 'POST', body: { email: 'user@example.com', password: 'Wrong123!' },
+  });
+  assert.equal(retry.status, 401);
+  const state = await container.repositories.user.findByIdWithSecrets(users.user.id);
+  assert.equal(state.failedAttempts, 1);
+  assert.equal(state.lockUntil, null);
+  assert.equal((await loginAs('user@example.com', 'User123!')).response.status, 200);
+  assert.equal((await container.repositories.user.findByIdWithSecrets(users.user.id)).failedAttempts, 0);
 });
 
 test('user не создаёт курсы, преподаватель создаёт, удаляет только admin', async () => {
@@ -739,7 +754,7 @@ test('ошибка выдачи сертификата откатывает ус
   await LessonProgress.create({ userId: users.user.id, lessonId: lesson.id, completedAt: new Date() });
   await Certificate.create({ userId: users.user.id, courseId: otherCourse.id,
     number: 'CERT-2026-AAAAAAAAAA', issuedAt: new Date('2026-12-02T10:00:00Z') });
-  const service = container.services.learning;
+  const service = container.services.certification;
   const originalIds = service.idGenerator;
   const originalClock = service.clock;
   try {

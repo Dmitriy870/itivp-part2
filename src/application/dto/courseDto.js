@@ -1,7 +1,6 @@
 const { toIsoDate } = require('./dateDto');
 
-function toCourseDto(course) {
-  const value = course.get ? course.get({ plain: true }) : course;
+function toCourseDto(value) {
   return {
     id: value.id,
     title: value.title,

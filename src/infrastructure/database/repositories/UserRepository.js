@@ -1,17 +1,30 @@
 const BaseRepository = require('./BaseRepository');
 const { User } = require('../models');
+const { toRecord, toRecords } = require('./toRecord');
 
 class UserRepository extends BaseRepository {
-  constructor() {
-    super(User);
+  constructor(transaction) {
+    super(User, transaction);
   }
 
-  findByEmailWithSecrets(email) {
-    return User.scope('withSecrets').findOne({ where: { email: email.toLowerCase() } });
+  async findRecent() {
+    return toRecords(await User.findAll({ ...this.options, order: [['createdAt', 'DESC']] }));
   }
 
-  findByIdWithSecrets(id) {
-    return User.scope('withSecrets').findByPk(id);
+  async findByEmailWithSecrets(email) {
+    return toRecord(await User.scope('withSecrets').findOne({
+      ...this.options, where: { email: email.toLowerCase() },
+    }));
+  }
+
+  async findByIdWithSecrets(id) {
+    return toRecord(await User.scope('withSecrets').findByPk(id, this.options));
+  }
+
+  async updateLoginState(id, { failedAttempts, lockUntil }) {
+    const user = await User.scope('withSecrets').findByPk(id, this.options);
+    if (!user) return null;
+    return toRecord(await user.update({ failedAttempts, lockUntil }, this.options));
   }
 }
 

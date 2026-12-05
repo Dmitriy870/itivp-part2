@@ -23,6 +23,8 @@ test('архитектурные слои не нарушают направле
       for (const importedPath of imports.filter((value) => value.startsWith('.'))) {
         const resolved = path.resolve(path.dirname(file), importedPath);
         const targetLayer = path.relative(sourceRoot, resolved).split(path.sep)[0];
+        // Адаптеры реализуют порты приложения, но не зависят от его сервисов/DTO.
+        if (layer === 'infrastructure' && resolved.startsWith(path.join(sourceRoot, 'application/ports/'))) continue;
         if (forbiddenLayers.includes(targetLayer)) {
           violations.push(`${path.relative(sourceRoot, file)} -> ${targetLayer}`);
         }
@@ -31,6 +33,15 @@ test('архитектурные слои не нарушают направле
   }
 
   assert.deepEqual(violations, []);
+});
+
+test('прикладной слой не импортирует ORM и не вызывает методы Sequelize-моделей', () => {
+  for (const file of javascriptFiles(path.join(sourceRoot, 'application'))) {
+    const content = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(content, /require\(['"](?:sequelize|pg)['"]\)/, file);
+    assert.doesNotMatch(content, /\.(?:update|destroy|save|reload|findByPk|findAll)\s*\(/, file);
+    assert.doesNotMatch(content, /\.get\(\s*\{\s*plain\s*:/, file);
+  }
 });
 
 function javascriptFiles(directory) {

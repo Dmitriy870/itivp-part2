@@ -1,8 +1,7 @@
 const { toIsoDate } = require('./dateDto');
 
-function toCertificateDto(certificate) {
-  if (!certificate) return null;
-  const value = certificate.get ? certificate.get({ plain: true }) : certificate;
+function toCertificateDto(value) {
+  if (!value) return null;
   return {
     id: value.id,
     number: value.number,
@@ -14,8 +13,7 @@ function toCertificateDto(certificate) {
   };
 }
 
-function toWebinarDto(webinar) {
-  const value = webinar.get ? webinar.get({ plain: true }) : webinar;
+function toWebinarDto(value) {
   return {
     id: value.id,
     title: value.title,

@@ -7,7 +7,7 @@ class UserService {
   }
 
   async list() {
-    const users = await this.userRepository.findAll({ order: [['createdAt', 'DESC']] });
+    const users = await this.userRepository.findRecent();
     return users.map(toUserDto);
   }
 
