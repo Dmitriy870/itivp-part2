@@ -26,6 +26,7 @@ const {
 } = require('../src/infrastructure/database/models');
 const { ROLES } = require('../src/domain/user/roles');
 const idGenerator = require('../src/shared/ids/idGenerator');
+const { populateDemoLearning } = require('../src/infrastructure/database/fixtures/demoLearning');
 
 const container = createContainer();
 const app = createApp(container);
@@ -502,6 +503,7 @@ test('публичная статистика возвращает нули и �
   const response = await fetch(`${baseUrl}/stats`);
   assert.equal(response.status, 200);
   const { data } = await response.json();
+  assert.equal(data.includesDemoData, false);
   assert.deepEqual({
     publishedCourses: data.publishedCourses, learners: data.learners, activeEnrollments: data.activeEnrollments,
     completedEnrollments: data.completedEnrollments, testAttempts: data.testAttempts, passedAttempts: data.passedAttempts,
@@ -512,6 +514,45 @@ test('публичная статистика возвращает нули и �
   });
   assert.equal(data.certificatesByMonth.length, 6);
   assert.ok(data.certificatesByMonth.every(({ count }) => count === 0));
+});
+
+test('демо-история учитывается в статистике, выдерживает повторный запуск и не изменяет существующее обучение', async () => {
+  const course = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
+  const original = await Enrollment.create({ userId: users.user.id, courseId: course.id, status: 'active' });
+  const now = new Date();
+  const options = { throughMonth: now.toISOString().slice(0, 7), now, ownerEmail: users.moderator.email };
+  const created = await populateDemoLearning(options);
+  assert.deepEqual(created, { accounts: 44, enrollments: 44, attempts: 48, certificates: 33 });
+  assert.deepEqual(await populateDemoLearning(options), { accounts: 0, enrollments: 0, attempts: 0, certificates: 0 });
+  assert.equal((await Enrollment.findByPk(original.id)).status, 'active');
+  assert.equal((await Course.findByPk(course.id)).published, true);
+  assert.equal(await Course.count({ where: { published: false } }), 2);
+
+  const demo = await Certificate.findOne();
+  assert.match(demo.studentName, /^Демо-слушатель /);
+  const verification = await fetch(`${baseUrl}/certificates/verify/${demo.number}`);
+  assert.equal(verification.status, 200);
+  const demoEnrollment = await Enrollment.findOne({ where: { userId: demo.userId, courseId: demo.courseId } });
+  assert.equal(demoEnrollment.status, 'completed');
+  assert.ok(demoEnrollment.createdAt < demo.issuedAt);
+  assert.equal(await LessonProgress.count({ where: { userId: demo.userId } }), 2);
+
+  const stats = await fetch(`${baseUrl}/stats`);
+  assert.equal(stats.status, 200);
+  const { data } = await stats.json();
+  assert.equal(data.includesDemoData, true);
+  assert.equal(data.publishedCourses, 1);
+  assert.equal(data.activeEnrollments, 12);
+  assert.equal(data.completedEnrollments, 33);
+  assert.equal(data.passedAttempts, 33);
+  assert.equal(data.testAttempts, 48);
+  assert.deepEqual(data.certificatesByMonth.map(({ count }) => count), [3, 5, 4, 7, 6, 8]);
+
+  const admin = await loginAs('admin@example.com', 'Admin123!');
+  const accounts = await fetch(`${baseUrl}/users`, { headers: { authorization: `Bearer ${admin.accessToken}` } });
+  assert.equal(accounts.status, 200);
+  const { data: roster } = await accounts.json();
+  assert.equal(roster.filter(({ isDemo }) => isDemo).length, 44);
 });
 
 test('публичная статистика не дублирует слушателей, не учитывает отмены и скрывает личные данные', async () => {

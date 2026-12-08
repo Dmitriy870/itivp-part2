@@ -1,18 +1,21 @@
-const { QueryTypes } = require('sequelize');
-const { sequelize, AssessmentAttempt, Course, Enrollment } = require('../models');
+const { Op, QueryTypes } = require('sequelize');
+const { sequelize, AssessmentAttempt, Course, Enrollment, User } = require('../models');
+const { DEMO_EMAIL_DOMAIN } = require('../../../domain/user/demoAccounts');
 
 class PlatformStatsRepository {
   async overview(periods) {
-    const [publishedCourses, learners, enrollments, attempts, certificates] = await Promise.all([
+    const [publishedCourses, learners, enrollments, attempts, certificates, demoAccounts] = await Promise.all([
       Course.count({ where: { published: true } }),
       Enrollment.count({ where: { status: ['active', 'completed'] }, distinct: true, col: 'user_id' }),
       Enrollment.count({ group: ['status'] }),
       AssessmentAttempt.count({ group: ['passed'] }),
       this.countCertificates(periods),
+      User.count({ where: { email: { [Op.like]: `%@${DEMO_EMAIL_DOMAIN}` } } }),
     ]);
 
     return {
       publishedCourses,
+      includesDemoData: demoAccounts > 0,
       learners,
       activeEnrollments: enrollments.find(({ status }) => status === 'active')?.count ?? 0,
       completedEnrollments: enrollments.find(({ status }) => status === 'completed')?.count ?? 0,

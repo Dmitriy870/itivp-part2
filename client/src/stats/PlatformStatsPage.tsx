@@ -4,7 +4,7 @@ import { getPlatformStats } from '../api';
 import type { PlatformStats } from '../api';
 import RequestError from '../RequestError';
 import { useResource } from '../useResource';
-import { PassMetrics } from './PlatformMetrics';
+import { DemoDataNote, PassMetrics } from './PlatformMetrics';
 import { formatCount, formatShare } from './formatStats';
 
 const shortMonth = new Intl.DateTimeFormat('ru-RU', { month: 'short', timeZone: 'UTC' });
@@ -82,6 +82,7 @@ export default function PlatformStatsPage() {
     {state.status === 'loading' && <p className="empty-state" role="status">Загружаем статистику…</p>}
     {state.status === 'error' && <RequestError error={state.error} message="Не удалось загрузить статистику." retry={reload} />}
     {state.status === 'ready' && <>
+      {state.data.includesDemoData && <DemoDataNote />}
       <PassMetrics stats={state.data} />
       <div className="analytics-grid">
         <CompletionChart stats={state.data} />

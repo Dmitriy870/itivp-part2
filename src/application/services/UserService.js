@@ -1,5 +1,10 @@
 const AppError = require('../../shared/errors/AppError');
 const { toUserDto } = require('../dto/userDto');
+const { isDemoAccount } = require('../../domain/user/demoAccounts');
+
+function toManagedUserDto(user) {
+  return { ...toUserDto(user), isDemo: isDemoAccount(user.email) };
+}
 
 class UserService {
   constructor({ userRepository }) {
@@ -8,7 +13,7 @@ class UserService {
 
   async list() {
     const users = await this.userRepository.findRecent();
-    return users.map(toUserDto);
+    return users.map(toManagedUserDto);
   }
 
   async changeRole(id, role, actorId) {
@@ -17,7 +22,7 @@ class UserService {
     }
     const user = await this.userRepository.updateById(id, { role });
     if (!user) throw new AppError(404, 'USER_NOT_FOUND', 'Пользователь не найден');
-    return toUserDto(user);
+    return toManagedUserDto(user);
   }
 
   async remove(id, actorId) {

@@ -77,11 +77,14 @@ export default function AdminUsersPage() {
   const { state, reload } = useResource(getAdminUsers, true, user?.id);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
+  const [includeDemo, setIncludeDemo] = useState(false);
   const [account, setAccount] = useState<AdminUser | null>(null);
   const [message, setMessage] = useState('');
   const accounts = state.status === 'ready' ? state.data : [];
   const term = search.trim().toLowerCase();
-  const visible = accounts.filter(({ email, fullName, role }) => (
+  const demoAccounts = accounts.filter(({ isDemo }) => isDemo).length;
+  const category = includeDemo ? accounts : accounts.filter(({ isDemo }) => !isDemo);
+  const visible = category.filter(({ email, fullName, role }) => (
     (!roleFilter || role === roleFilter) && (!term || email.toLowerCase().includes(term) || fullName?.toLowerCase().includes(term))
   ));
 
@@ -120,7 +123,11 @@ export default function AdminUsersPage() {
             </select>
           </div>
         </div>
-        <p className="admin-result-count" role="status">Показано: {visible.length} из {accounts.length}</p>
+        {demoAccounts > 0 && <label className="admin-demo-filter">
+          <input type="checkbox" checked={includeDemo} onChange={(event) => setIncludeDemo(event.target.checked)} />
+          Показывать демо-учётки ({demoAccounts})
+        </label>}
+        <p className="admin-result-count" role="status">Показано: {visible.length} из {category.length}</p>
         {visible.length === 0 ? <p className="empty-state">По этим фильтрам никого не найдено.</p> : (
           <ul className="admin-user-list">
             {visible.map((row) => (
@@ -128,7 +135,7 @@ export default function AdminUsersPage() {
                 <div className="admin-user-identity">
                   <strong>{row.fullName || row.email}</strong>
                   {row.fullName && <span>{row.email}</span>}
-                  <small>Регистрация: {dateFormat.format(new Date(row.createdAt))}</small>
+                  <small>{row.isDemo ? 'Демо · ' : ''}Регистрация: {dateFormat.format(new Date(row.createdAt))}</small>
                 </div>
                 <span className={`admin-role-badge admin-role-badge--${row.role}`}>{roleLabels[row.role]}</span>
                 {row.id === user?.id

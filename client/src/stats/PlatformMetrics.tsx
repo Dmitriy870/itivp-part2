@@ -25,3 +25,7 @@ export function PassMetrics({ stats, compact = false }: { stats: PlatformStats; 
     ))}
   </dl>;
 }
+
+export function DemoDataNote() {
+  return <p className="analytics-demo-note"><strong>Учебный стенд.</strong> Показатели включают демонстрационные записи.</p>;
+}

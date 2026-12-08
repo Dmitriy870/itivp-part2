@@ -24,10 +24,11 @@ export type User = {
   role: 'user' | 'moderator' | 'admin';
 };
 
-export type AdminUser = User & { createdAt: string; updatedAt: string };
+export type AdminUser = User & { createdAt: string; updatedAt: string; isDemo: boolean };
 
 export type PlatformStats = {
   publishedCourses: number;
+  includesDemoData: boolean;
   learners: number;
   activeEnrollments: number;
   completedEnrollments: number;
