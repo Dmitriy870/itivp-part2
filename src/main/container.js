@@ -8,7 +8,9 @@ const CurriculumService = require('../application/services/CurriculumService');
 const AssessmentService = require('../application/services/AssessmentService');
 const CertificationService = require('../application/services/CertificationService');
 const LearningHistoryService = require('../application/services/LearningHistoryService');
+const PlatformStatsService = require('../application/services/PlatformStatsService');
 const createRepositoryContext = require('../infrastructure/database/repositories/createRepositoryContext');
+const PlatformStatsRepository = require('../infrastructure/database/repositories/PlatformStatsRepository');
 const SequelizeUnitOfWork = require('../infrastructure/database/SequelizeUnitOfWork');
 const tokenProvider = require('../infrastructure/security/tokenProvider');
 const passwordHasher = require('../infrastructure/security/passwordHasher');
@@ -39,6 +41,7 @@ function createContainer() {
     }),
     course: new CourseService({ courseRepository: repositories.course, unitOfWork, learningHistoryService }),
     user: new UserService({ userRepository: repositories.user }),
+    platformStats: new PlatformStatsService({ platformStatsRepository: new PlatformStatsRepository(), clock }),
     enrollment: new EnrollmentService({
       enrollmentRepository: repositories.enrollment,
       unitOfWork,

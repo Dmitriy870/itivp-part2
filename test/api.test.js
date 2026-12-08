@@ -471,6 +471,10 @@ test('только admin управляет пользователями, сек
     headers: { authorization: `Bearer ${userLogin.accessToken}` },
   });
   assert.equal(denied.status, 403);
+  const deniedChange = await jsonRequest(`/users/${users.moderator.id}/role`, {
+    method: 'PUT', token: userLogin.accessToken, body: { role: 'admin' },
+  });
+  assert.equal(deniedChange.status, 403);
 
   const adminLogin = await loginAs('admin@example.com', 'Admin123!');
   const list = await fetch(`${baseUrl}/users`, {
@@ -480,6 +484,10 @@ test('только admin управляет пользователями, сек
   assert.equal(list.status, 200);
   assert.equal(listBody.data.length, 3);
   assert.equal(listBody.data[0].passwordHash, undefined);
+  const selfChange = await jsonRequest(`/users/${users.admin.id}/role`, {
+    method: 'PUT', token: adminLogin.accessToken, body: { role: 'user' },
+  });
+  assert.equal((await selfChange.json()).error.code, 'SELF_ROLE_CHANGE');
 
   const changed = await jsonRequest(`/users/${users.user.id}/role`, {
     method: 'PUT',
@@ -488,6 +496,64 @@ test('только admin управляет пользователями, сек
   });
   assert.equal(changed.status, 200);
   assert.equal((await changed.json()).data.role, 'moderator');
+});
+
+test('публичная статистика возвращает нули и шесть месяцев для пустой истории', async () => {
+  const response = await fetch(`${baseUrl}/stats`);
+  assert.equal(response.status, 200);
+  const { data } = await response.json();
+  assert.deepEqual({
+    publishedCourses: data.publishedCourses, learners: data.learners, activeEnrollments: data.activeEnrollments,
+    completedEnrollments: data.completedEnrollments, testAttempts: data.testAttempts, passedAttempts: data.passedAttempts,
+    issuedCertificates: data.issuedCertificates,
+  }, {
+    publishedCourses: 0, learners: 0, activeEnrollments: 0,
+    completedEnrollments: 0, testAttempts: 0, passedAttempts: 0, issuedCertificates: 0,
+  });
+  assert.equal(data.certificatesByMonth.length, 6);
+  assert.ok(data.certificatesByMonth.every(({ count }) => count === 0));
+});
+
+test('публичная статистика не дублирует слушателей, не учитывает отмены и скрывает личные данные', async () => {
+  const first = await Course.create({ ...coursePayload(), createdBy: users.moderator.id });
+  const second = await Course.create({ ...coursePayload(), createdBy: users.moderator.id, published: false });
+  await Enrollment.bulkCreate([
+    { userId: users.user.id, courseId: first.id, status: 'completed' },
+    { userId: users.user.id, courseId: second.id, status: 'active' },
+    { userId: users.admin.id, courseId: first.id, status: 'completed' },
+    { userId: users.moderator.id, courseId: first.id, status: 'cancelled' },
+  ]);
+  const assessment = await Assessment.create({ ...assessmentPayload(), courseId: first.id });
+  const now = new Date();
+  const firstDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const monthBefore = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  const older = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 6, 1));
+  await Certificate.bulkCreate([
+    { userId: users.user.id, courseId: first.id, number: 'CERT-TEST-1', issuedAt: firstDay },
+    { userId: users.admin.id, courseId: first.id, number: 'CERT-TEST-2', issuedAt: monthBefore },
+    { userId: users.user.id, courseId: second.id, number: 'CERT-TEST-3', issuedAt: older },
+  ]);
+  await AssessmentAttempt.bulkCreate([
+    { assessmentId: assessment.id, userId: users.user.id, score: 0, passed: false, answers: [], submittedAt: now },
+    { assessmentId: assessment.id, userId: users.user.id, score: 100, passed: true, answers: [], submittedAt: now },
+    { assessmentId: assessment.id, userId: users.admin.id, score: 100, passed: true, answers: [], submittedAt: now },
+  ]);
+
+  const response = await fetch(`${baseUrl}/stats`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('cache-control'), /max-age=60/);
+  const payload = await response.text();
+  assert.doesNotMatch(payload, /@example\.com|CERT-TEST|userId|courseId|passwordHash/);
+  const { data } = JSON.parse(payload);
+  assert.equal(data.publishedCourses, 1);
+  assert.equal(data.learners, 2);
+  assert.equal(data.activeEnrollments, 1);
+  assert.equal(data.completedEnrollments, 2);
+  assert.equal(data.testAttempts, 3);
+  assert.equal(data.passedAttempts, 2);
+  assert.equal(data.issuedCertificates, 3);
+  assert.deepEqual(data.certificatesByMonth.map(({ count }) => count), [0, 0, 0, 0, 1, 1]);
+  assert.equal(data.certificatesByMonth.at(-1).month, firstDay.toISOString().slice(0, 7));
 });
 
 test('CRUD занятий проверяет владельца, порядок, содержимое и сохраняет изменения', async () => {

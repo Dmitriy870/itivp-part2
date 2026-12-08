@@ -3,7 +3,7 @@ import { BrowserRouter, Link, Outlet, Route, Routes, useLocation, useParams } fr
 import HomePage from './HomePage';
 import SessionProvider from './SessionProvider';
 import { useSession } from './sessionContext';
-import MobileNavigation from './MobileNavigation';
+import SiteHeader from './SiteHeader';
 
 const CatalogPage = lazy(() => import('./courses/CatalogPage'));
 const CourseDetailsPage = lazy(() => import('./courses/CourseDetailsPage'));
@@ -14,6 +14,8 @@ const CurriculumPage = lazy(() => import('./learning/CurriculumPage'));
 const LearningPage = lazy(() => import('./learning/LearningPage'));
 const StudentsPage = lazy(() => import('./learning/StudentsPage'));
 const ProfilePage = lazy(() => import('./learning/ProfilePage'));
+const AdminUsersPage = lazy(() => import('./admin/AdminUsersPage'));
+const PlatformStatsPage = lazy(() => import('./stats/PlatformStatsPage'));
 const WebinarRoomPage = lazy(() => import('./PublicPages').then(({ WebinarRoomPage }) => ({ default: WebinarRoomPage })));
 const CertificateVerificationPage = lazy(() => import('./PublicPages')
   .then(({ CertificateVerificationPage }) => ({ default: CertificateVerificationPage })));
@@ -29,22 +31,9 @@ function RouteScroll() {
 }
 
 function CourseLayout() {
-  const { user } = useSession();
   return (
     <div className="page-shell">
-      <header className="topbar">
-        <Link className="brand" to="/"><span className="brand-mark">П</span>ПрофКурс</Link>
-        <nav className="topbar-nav" aria-label="Основная навигация">
-          <Link to="/courses">Каталог</Link>
-          {user && user.role !== 'user' && <Link to="/courses/mine">Кабинет преподавателя</Link>}
-          {user && <Link to="/#my-courses">Моё обучение</Link>}
-          {user && <Link to="/profile">Профиль</Link>}
-        </nav>
-        <MobileNavigation />
-        {user
-          ? <Link className="user-pill" to="/#account">{user.email}</Link>
-          : <Link className="user-pill" to="/#account">Войти</Link>}
-      </header>
+      <SiteHeader />
       <main className="route-main">
         <Suspense fallback={<p className="empty-state" role="status">Загружаем страницу…</p>}>
           <Outlet />
@@ -61,10 +50,16 @@ function RequireSession() {
   return (
     <section className="empty-state">
       <h1>Требуется вход</h1>
-      <p>Управление курсами доступно после входа в аккаунт.</p>
+      <p>Войдите в аккаунт, чтобы открыть этот раздел.</p>
       <Link className="primary-button" to="/#account">Войти</Link>
     </section>
   );
+}
+
+function RequireAdmin() {
+  const { user } = useSession();
+  return user?.role === 'admin' ? <Outlet />
+    : <p className="empty-state" role="alert">Этот раздел доступен только администратору.</p>;
 }
 
 function RequireTeacher() {
@@ -97,9 +92,13 @@ export default function App() {
               <Route path="/courses" element={<CatalogPage key="catalog" />} />
               <Route path="/courses/compare" element={<CourseComparisonPage />} />
               <Route path="/courses/:id" element={<CourseDetailsPage />} />
+              <Route path="/stats" element={<PlatformStatsPage />} />
               <Route element={<RequireSession />}>
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/learn/:id" element={<LearningPage />} />
+                <Route element={<RequireAdmin />}>
+                  <Route path="/admin/users" element={<AdminUsersPage />} />
+                </Route>
                 <Route element={<RequireTeacher />}>
                 <Route path="/courses/mine" element={<CatalogPage key="mine" mine />} />
                 <Route path="/courses/new" element={<CourseEditPage />} />

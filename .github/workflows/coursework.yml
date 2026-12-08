@@ -2,7 +2,7 @@ name: Coursework CI and deploy
 
 on:
   push:
-    branches: [codex/coursework]
+    branches: [codex/coursework, feature/admin-analytics]
   pull_request:
     branches: [codex/coursework]
   workflow_dispatch:
@@ -11,7 +11,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: coursework-${{ github.ref }}
+  # Both deployment branches use the same coursework stack.
+  group: coursework-${{ github.event_name == 'pull_request' && github.ref || 'refs/heads/codex/coursework' }}
   cancel-in-progress: false
 
 jobs:

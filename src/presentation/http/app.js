@@ -113,6 +113,10 @@ function createApp(container) {
     }
   });
   app.get('/metrics', metricsHandler);
+  app.get('/stats', async (_req, res) => {
+    const data = await services.platformStats.overview();
+    res.set('Cache-Control', 'public, max-age=60').json({ data });
+  });
 
   if (process.env.ENABLE_TEST_ENDPOINTS === 'true') {
     app.post('/debug/error', (req, res, next) => {

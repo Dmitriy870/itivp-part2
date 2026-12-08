@@ -17,7 +17,8 @@ import {
 } from './api';
 import { formatLabels } from './courses/courseFields';
 import { useSession } from './sessionContext';
-import MobileNavigation from './MobileNavigation';
+import SiteHeader from './SiteHeader';
+import PlatformHighlights from './stats/PlatformHighlights';
 import { formatDate, formatCertificateDate } from './shared/dateTime';
 
 export default function HomePage() {
@@ -146,27 +147,7 @@ export default function HomePage() {
 
   return (
     <div className="page-shell">
-      <header className="topbar">
-        <a className="brand" href="#top" aria-label="ПрофКурс — на главную">
-          <span className="brand-mark">П</span>
-          <span>ПрофКурс</span>
-        </a>
-        <nav className="topbar-nav" aria-label="Основная навигация">
-          <Link to="/courses">Каталог</Link>
-          {user && user.role !== 'user' && <Link to="/courses/mine">Кабинет преподавателя</Link>}
-          {user && <Link to="/profile">Профиль</Link>}
-          <a href="#webinars">Вебинары</a>
-          {user && <a href="#my-courses">Мои программы</a>}
-          <a href="#monitoring">Состояние</a>
-        </nav>
-        <MobileNavigation />
-        {user ? (
-          <div className="user-actions">
-            <span className="user-pill">{user.email} · {user.role}</span>
-            <button type="button" className="text-button" onClick={handleLogout}>Выйти</button>
-          </div>
-        ) : <div className="user-pill">Гостевой доступ</div>}
-      </header>
+      <SiteHeader onSignOut={handleLogout} />
 
       <main id="top">
         <section className="hero">
@@ -189,6 +170,8 @@ export default function HomePage() {
             </div>
           </div>
         </section>
+
+        <PlatformHighlights />
 
         <section className="webinar-section" id="webinars">
           <div className="section-heading">
@@ -376,7 +359,7 @@ export default function HomePage() {
 
       <footer>
         <span>ПрофКурс · платформа профессиональной переподготовки</span>
-        <span>REST API · PostgreSQL · наблюдаемость 24/7</span>
+        <a href="#monitoring">Состояние платформы</a>
       </footer>
     </div>
   );

@@ -24,6 +24,20 @@ export type User = {
   role: 'user' | 'moderator' | 'admin';
 };
 
+export type AdminUser = User & { createdAt: string; updatedAt: string };
+
+export type PlatformStats = {
+  publishedCourses: number;
+  learners: number;
+  activeEnrollments: number;
+  completedEnrollments: number;
+  testAttempts: number;
+  passedAttempts: number;
+  issuedCertificates: number;
+  certificatesByMonth: Array<{ month: string; count: number }>;
+  asOf: string;
+};
+
 export type Enrollment = {
   id: string;
   status: 'active' | 'completed' | 'cancelled';
@@ -189,6 +203,21 @@ export function getHealth() {
     database: string;
     release: string;
   }>('/health');
+}
+
+export function getPlatformStats(signal?: AbortSignal) {
+  return request<{ data: PlatformStats }>('/stats', { signal }).then(({ data }) => data);
+}
+
+export function getAdminUsers(signal?: AbortSignal) {
+  return request<{ data: AdminUser[] }>('/users', { signal }).then(({ data }) => data);
+}
+
+export function changeUserRole(id: string, role: User['role']) {
+  return request<{ data: AdminUser }>(`/users/${encodeURIComponent(id)}/role`, {
+    method: 'PUT',
+    body: JSON.stringify({ role }),
+  }).then(({ data }) => data);
 }
 
 export function login(email: string, password: string) {
