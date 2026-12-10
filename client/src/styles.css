@@ -353,6 +353,8 @@ footer { width: min(1180px, calc(100% - 40px)); margin: 0 auto 26px; padding-top
 .platform-metric-value { grid-area: value; font: 400 clamp(24px, 4vw, 44px)/1.2 'Prata', Georgia, serif; color: var(--forest); }
 .platform-metric-note { grid-area: note; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .platform-metrics--compact .platform-metric { grid-template-rows: auto auto auto; }
+.platform-metrics[aria-describedby] { margin-bottom: 8px; }
+.platform-data-note { margin: 0 0 20px; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .analytics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .analytics-card, .admin-accounts { padding: clamp(18px, 3vw, 30px); border: 1px solid var(--line); border-radius: 22px; background: var(--paper); }
 .analytics-card { min-width: 0; margin: 0; }
@@ -379,7 +381,6 @@ footer { width: min(1180px, calc(100% - 40px)); margin: 0 auto 26px; padding-top
 .certificate-chart time { font-size: 11px; color: var(--muted); }
 .chart-note { margin: 14px 0 0; }
 .analytics-footnote { margin: 16px 0 0; }
-.analytics-demo-note { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: #eaf3d5; color: var(--forest); font-size: 13px; }
 .admin-filters { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; max-width: 660px; }
 .admin-demo-filter { display: flex; align-items: center; gap: 6px; margin-top: 16px; font-size: 14px; }
 .admin-demo-filter input { width: 18px; height: 18px; accent-color: var(--forest); }

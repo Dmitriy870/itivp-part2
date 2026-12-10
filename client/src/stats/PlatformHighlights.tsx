@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { getPlatformStats } from '../api';
 import { useResource } from '../useResource';
-import { DemoDataNote, PassMetrics } from './PlatformMetrics';
+import { PassMetrics } from './PlatformMetrics';
 
 export default function PlatformHighlights() {
   const { state } = useResource(getPlatformStats);
@@ -16,7 +16,6 @@ export default function PlatformHighlights() {
         </div>
         <Link className="secondary-button" to="/stats">Смотреть статистику →</Link>
       </div>
-      {state.data.includesDemoData && <DemoDataNote />}
       <PassMetrics stats={state.data} compact />
     </section>
   );

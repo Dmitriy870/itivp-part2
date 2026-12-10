@@ -1,7 +1,9 @@
+import { useId } from 'react';
 import type { PlatformStats } from '../api';
 import { formatCount, formatShare } from './formatStats';
 
 export function PassMetrics({ stats, compact = false }: { stats: PlatformStats; compact?: boolean }) {
+  const demoNoteId = useId();
   const metrics = [
     { label: 'Программы в каталоге', value: formatCount(stats.publishedCourses), description: 'Опубликованные программы' },
     { label: 'Завершения курсов', value: formatCount(stats.completedEnrollments), description: 'Один слушатель может пройти несколько курсов' },
@@ -15,17 +17,19 @@ export function PassMetrics({ stats, compact = false }: { stats: PlatformStats; 
     },
   ];
 
-  return <dl className={`platform-metrics${compact ? ' platform-metrics--compact' : ''}`}>
-    {metrics.map(({ label, value, description }) => (
-      <div className="platform-metric" key={label}>
-        <dt>{label}</dt>
-        <dd className="platform-metric-value">{value}</dd>
-        {(!compact || label === 'Успешные попытки теста') && <dd className="platform-metric-note">{description}</dd>}
-      </div>
-    ))}
-  </dl>;
-}
-
-export function DemoDataNote() {
-  return <p className="analytics-demo-note"><strong>Учебный стенд.</strong> Показатели включают демонстрационные записи.</p>;
+  return <>
+    <dl className={`platform-metrics${compact ? ' platform-metrics--compact' : ''}`}
+      aria-describedby={stats.includesDemoData ? demoNoteId : undefined}>
+      {metrics.map(({ label, value, description }) => (
+        <div className="platform-metric" key={label}>
+          <dt>{label}</dt>
+          <dd className="platform-metric-value">{value}</dd>
+          {(!compact || label === 'Успешные попытки теста') && <dd className="platform-metric-note">{description}</dd>}
+        </div>
+      ))}
+    </dl>
+    {stats.includesDemoData && <p id={demoNoteId} className="platform-data-note">
+      В показателях учтены демонстрационные записи.
+    </p>}
+  </>;
 }
